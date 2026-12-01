@@ -1,5 +1,6 @@
 export interface HorarioPresencial {
   id?: number;
+  coordinadorCodigo?: string | null;
   coordinadorCurso: string | null;
   codDocente: string | null;
   nomDocente: string | null;
@@ -11,6 +12,7 @@ export interface HorarioPresencial {
   carrera: string | null;
   modalidad: string | null;
   tipoClase: string | null;
+  tipoSalon?: 'TEORIA' | 'PRACTICA' | string | null;
   aforo: number | null;
   inscritos: number | null;
   grado: string | null;
@@ -31,6 +33,11 @@ export interface HorarioPresencialPage {
   totalRegistros: number;
   totalSobrecupo: number;
   totalAulas: number;
+  totalPresencial?: number;
+  totalRemoto?: number;
+  totalSemipresencial?: number;
+  totalTeoria?: number;
+  totalPractica?: number;
 }
 
 export interface AulaAforo {

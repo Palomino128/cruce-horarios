@@ -1,6 +1,1 @@
-export interface Docente {
-  id?: number;
-  codigo: string;
-  nombres: string;
-  apellidos: string;
-}
+export type { Docente } from './persona.model';

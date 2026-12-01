@@ -1,8 +1,8 @@
 package utp.edu.pe.cruce_horarios;
 
-import utp.edu.pe.cruce_horarios.model.Horario;
-import utp.edu.pe.cruce_horarios.model.Matricula;
-import utp.edu.pe.cruce_horarios.model.Reprogramacion;
+import utp.edu.pe.cruce_horarios.model.entity.Horario;
+import utp.edu.pe.cruce_horarios.model.entity.Matricula;
+import utp.edu.pe.cruce_horarios.model.entity.Reprogramacion;
 import utp.edu.pe.cruce_horarios.repository.HorarioRepository;
 import utp.edu.pe.cruce_horarios.repository.MatriculaRepository;
 import utp.edu.pe.cruce_horarios.repository.ReprogramacionRepository;
@@ -177,12 +177,11 @@ public class CruceHorarioServiceTest {
                 assertTrue(cruceHorarioService.validarReglasAcademicas(duracionInvalida)
                                 .orElse("").contains("45 minutos"));
 
-                // Intervalo < 15 min de traslado docente
+                // Sin restricción de 15 min de separación: recuperación consecutiva sin solapamiento es válida
                 when(horarioRepository.findByDocenteCodigo("DOC-101")).thenReturn(List.of(existente));
-                Reprogramacion sinTraslado = new Reprogramacion("DOC-101", "Desarrollo Web Integrado",
-                                LocalDate.of(2026, 11, 23), LocalTime.of(8, 40), LocalTime.of(10, 10), "B204");
-                assertTrue(cruceHorarioService.validarReglasAcademicas(sinTraslado)
-                                .orElse("").contains("Intervalo de traslado docente insuficiente"));
+                Reprogramacion consecutivaValida = new Reprogramacion("DOC-101", "Desarrollo Web Integrado",
+                                LocalDate.of(2026, 11, 23), LocalTime.of(8, 30), LocalTime.of(10, 0), "B204");
+                assertTrue(cruceHorarioService.validarReglasAcademicas(consecutivaValida).isEmpty());
 
                 // Salón ocupado en la franja
                 Horario aulaOcupada = new Horario("DOC-102", "Base de Datos II",
@@ -350,5 +349,156 @@ public class CruceHorarioServiceTest {
                 Horario horarioSubValido = new Horario("DOC-101", "Arquitectura de Software",
                                 DayOfWeek.MONDAY, LocalTime.of(10, 30), LocalTime.of(12, 0), "DS201");
                 assertTrue(cruceHorarioService.validarHorarioRegular(horarioSubValido).isEmpty());
+        }
+
+        @Test
+        void debeValidarModalidadRemotoYCapacidadPorSalon() {
+                assertEquals(utp.edu.pe.cruce_horarios.model.enums.Modalidad.PRESENCIAL,
+                                utp.edu.pe.cruce_horarios.model.enums.Modalidad.fromTexto("PRESENCIAL"));
+                assertEquals(utp.edu.pe.cruce_horarios.model.enums.Modalidad.REMOTO,
+                                utp.edu.pe.cruce_horarios.model.enums.Modalidad.fromTexto("REMOTO"));
+                assertEquals(utp.edu.pe.cruce_horarios.model.enums.Modalidad.SEMIPRESENCIAL,
+                                utp.edu.pe.cruce_horarios.model.enums.Modalidad.fromTexto("SEMIPRESENCIAL"));
+                assertEquals(utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase.TEORIA,
+                                utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase.fromTipoClase("Teoría Presencial"));
+                assertEquals(utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase.PRACTICA,
+                                utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase.fromTipoClase("Práctica Virtual"));
+
+                // Modalidad REMOTO no bloquea por salón físico
+                Reprogramacion remota = new Reprogramacion("DOC-101", "Desarrollo Web Integrado",
+                                LocalDate.of(2026, 11, 28), LocalTime.of(8, 45), LocalTime.of(10, 15), "VIRTUAL");
+                remota.setModalidad("REMOTO");
+                assertTrue(cruceHorarioService.validarReglasAcademicas(remota).isEmpty());
+
+                // Modalidad PRESENCIAL/SEMIPRESENCIAL rechaza si INSCRITOS > AFORO
+                Reprogramacion excedeAforo = new Reprogramacion("DOC-101", "Desarrollo Web Integrado",
+                                LocalDate.of(2026, 11, 28), LocalTime.of(8, 45), LocalTime.of(10, 15), "A101");
+                excedeAforo.setModalidad("SEMIPRESENCIAL");
+                excedeAforo.setCantidadAlumnos(35);
+                excedeAforo.setAforoSalon(23);
+                String msg = cruceHorarioService.validarReglasAcademicas(excedeAforo).orElse("");
+                assertTrue(msg.contains("Capacidad excedida en el salón A101"));
+                assertTrue(msg.contains("35"));
+                assertTrue(msg.contains("23"));
+        }
+
+        @Test
+        void debeAutocompletarTipoSesionYRechazarCursoNoAsignadoAlDocente() {
+                Horario sesionPractica = new Horario("DOC-101", "QUIMICA GENERAL",
+                                DayOfWeek.WEDNESDAY, LocalTime.of(10, 30), LocalTime.of(12, 0), "C204");
+                sesionPractica.setId(501L);
+                sesionPractica.setCodCurso("019164");
+                sesionPractica.setSeccion("3009");
+                sesionPractica.setModalidad("PRESENCIAL");
+                sesionPractica.setTipoClase("Práctica Presencial");
+                sesionPractica.setInscritos(22);
+                sesionPractica.setAforo(23);
+
+                when(horarioRepository.findByDocenteCodigo("DOC-101")).thenReturn(List.of(sesionPractica));
+
+                // Caso 1: Selección por horarioOrigenId autocompleta curso, sección, tipo PRACTICA e inscritos
+                Reprogramacion auto = new Reprogramacion();
+                auto.setDocenteCodigo("DOC-101");
+                auto.setHorarioOrigenId(501L);
+                auto.setFecha(LocalDate.of(2026, 11, 28));
+                auto.setHoraInicio(LocalTime.of(8, 45));
+                auto.setHoraFin(LocalTime.of(10, 15));
+
+                assertTrue(cruceHorarioService.autocompletarYValidarOrigenDocente(auto).isEmpty());
+                assertEquals("QUIMICA GENERAL", auto.getCurso());
+                assertEquals("019164", auto.getCodCurso());
+                assertEquals("3009", auto.getSeccion());
+                assertEquals("PRACTICA", auto.getTipoSalon());
+                assertEquals("Práctica Presencial", auto.getTipoClase());
+                assertEquals(22, auto.getCantidadAlumnos());
+
+                // Caso 2: Curso que no pertenece a la carga regular del docente -> 400
+                Reprogramacion noAsignado = new Reprogramacion("DOC-101", "CURSO INVENTADO",
+                                LocalDate.of(2026, 11, 28), LocalTime.of(8, 45), LocalTime.of(10, 15));
+                String err = cruceHorarioService.autocompletarYValidarOrigenDocente(noAsignado).orElse("");
+                assertTrue(err.contains("no tiene asignado el curso CURSO INVENTADO"));
+        }
+
+        @Test
+        void debeReconocerAulasAVComoClasesVirtuales() {
+                Horario sesionAV = new Horario("DOC-101", "ECONOMIA GENERAL",
+                                DayOfWeek.TUESDAY, LocalTime.of(19, 15), LocalTime.of(20, 45), "AV063");
+                sesionAV.setId(777L);
+                sesionAV.setModalidad("REMOTO");
+                sesionAV.setTipoClase("Práctica Remoto");
+
+                assertTrue(sesionAV.getEsAulaVirtual());
+                assertEquals("Aula Virtual", sesionAV.getEntornoClase());
+                assertTrue(cruceHorarioService.esCodigoAulaVirtual("AV063"));
+                assertTrue(cruceHorarioService.esCodigoAulaVirtual("AV254"));
+                assertFalse(cruceHorarioService.esCodigoAulaVirtual("A0102"));
+
+                when(horarioRepository.findByDocenteCodigo("DOC-101")).thenReturn(List.of(sesionAV));
+                when(reprogramacionRepository.findByDocenteCodigo("DOC-101")).thenReturn(Collections.emptyList());
+
+                Reprogramacion reprogVirtual = new Reprogramacion();
+                reprogVirtual.setDocenteCodigo("DOC-101");
+                reprogVirtual.setHorarioOrigenId(777L);
+                reprogVirtual.setFecha(LocalDate.of(2026, 11, 28));
+                reprogVirtual.setHoraInicio(LocalTime.of(10, 30));
+                reprogVirtual.setHoraFin(LocalTime.of(12, 0));
+                reprogVirtual.setAula("AV254");
+
+                assertTrue(cruceHorarioService.autocompletarYValidarOrigenDocente(reprogVirtual).isEmpty());
+                assertTrue(reprogVirtual.getEsAulaVirtual());
+                assertEquals("Aula Virtual", reprogVirtual.getEntornoClase());
+                assertTrue(cruceHorarioService.validarReglasAcademicas(reprogVirtual).isEmpty());
+        }
+
+        @Test
+        void debeValidarLimitesHorasPorTipoContratoDocente() {
+                // Tiempo Parcial: 0 a 28 hrs
+                assertTrue(cruceHorarioService.validarLimiteHorasContrato(
+                                utp.edu.pe.cruce_horarios.model.enums.TipoContratoDocente.TIEMPO_PARCIAL, 28.0).isEmpty());
+                assertTrue(cruceHorarioService.validarLimiteHorasContrato(
+                                utp.edu.pe.cruce_horarios.model.enums.TipoContratoDocente.TIEMPO_PARCIAL, 30.0)
+                                .orElse("").contains("28"));
+
+                // Tiempo Completo: rango obligatorio 33 a 38 hrs
+                assertTrue(cruceHorarioService.validarLimiteHorasContrato(
+                                utp.edu.pe.cruce_horarios.model.enums.TipoContratoDocente.TIEMPO_COMPLETO, 35.0).isEmpty());
+                assertTrue(cruceHorarioService.validarLimiteHorasContrato(
+                                utp.edu.pe.cruce_horarios.model.enums.TipoContratoDocente.TIEMPO_COMPLETO, 30.0)
+                                .orElse("").contains("33"));
+                assertTrue(cruceHorarioService.validarLimiteHorasContrato(
+                                utp.edu.pe.cruce_horarios.model.enums.TipoContratoDocente.TIEMPO_COMPLETO, 40.0)
+                                .orElse("").contains("38"));
+        }
+
+        @Test
+        void debeCalcularAsistenciaEstimadaPorCursoYSeccion() {
+                Matricula m1 = new Matricula("U25000001", "QUIMICA");
+                m1.setCodCurso("019164");
+                m1.setSeccion("3009");
+                Matricula m2 = new Matricula("U25000002", "QUIMICA");
+                m2.setCodCurso("019164");
+                m2.setSeccion("3009");
+                Matricula mOtro = new Matricula("U25000001", "CALCULO I");
+                mOtro.setCodCurso("011111");
+
+                Horario hOtro = new Horario("DOC-200", "CALCULO I",
+                                DayOfWeek.TUESDAY, LocalTime.of(10, 30), LocalTime.of(12, 0), "A101");
+                hOtro.setCodCurso("011111");
+
+                when(matriculaRepository.findByCodCursoIgnoreCaseAndSeccionIgnoreCaseOrderByEstudianteNombreCompletoAsc("019164", "3009"))
+                                .thenReturn(List.of(m1, m2));
+                when(horarioRepository.findAll()).thenReturn(List.of(hOtro));
+                when(matriculaRepository.findByEstudianteCodigo("U25000001")).thenReturn(List.of(m1, mOtro));
+                when(matriculaRepository.findByEstudianteCodigo("U25000002")).thenReturn(List.of(m2));
+
+                CruceHorarioService.DisponibilidadPresencial est = cruceHorarioService.calcularAsistenciaEstimada(
+                                "019164", "3009", "QUIMICA",
+                                LocalDate.of(2026, 12, 1), // Martes
+                                LocalTime.of(10, 30), LocalTime.of(12, 0));
+
+                assertEquals(2, est.totalEstudiantes());
+                assertEquals(1, est.disponibles());
+                assertEquals(1, est.conCruce());
+                assertEquals(50.0, est.porcentajeAsistencia());
         }
 }

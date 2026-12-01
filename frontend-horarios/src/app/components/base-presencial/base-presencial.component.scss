@@ -1,8 +1,11 @@
-$navy: #0b2545;
-$sky: #0284c7;
-$sky-soft: #e0f2fe;
-$border: #dbe4f0;
-$muted: #475569;
+$red: #C8102E;
+$red-hover: #A50D26;
+$red-soft: #FFF5F6;
+$black: #111111;
+$secondary: #4B5563;
+$border: #E5E7EB;
+$subtle: #F3F4F6;
+$white: #FFFFFF;
 
 .base-presencial {
   display: flex;
@@ -16,26 +19,27 @@ $muted: #475569;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
-    color: $sky;
+    color: $red;
     margin-bottom: 0.2rem;
   }
 
   h2 {
     font-size: 1.48rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
     margin-bottom: 0.25rem;
   }
 
   p {
     font-size: 0.9rem;
-    color: $muted;
+    color: $secondary;
   }
 
   code {
-    background: $sky-soft;
-    color: $navy;
-    padding: 0.1rem 0.35rem;
+    background: $red-soft;
+    color: $red;
+    border: 1px solid #F5C2C7;
+    padding: 0.08rem 0.35rem;
     border-radius: 4px;
     font-weight: 700;
   }
@@ -49,41 +53,43 @@ $muted: #475569;
 
 .kpi-card {
   padding: 1.1rem 1.25rem;
-  border-top: 4px solid $navy;
+  background: $white;
+  border-top: 3px solid $red;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
 
   &.kpi-sky {
-    border-top-color: $sky;
+    border-top-color: $black;
   }
 
   &.kpi-warn {
-    border-top-color: #d97706;
+    border-top-color: #D97706;
   }
 
   .kpi-lbl {
     font-size: 0.72rem;
     font-weight: 800;
-    color: $muted;
+    color: $secondary;
   }
 
   .kpi-val {
     font-size: 1.65rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 
   .kpi-sub {
     font-size: 0.76rem;
-    color: $muted;
+    color: $secondary;
   }
 }
 
 .card-head {
-  background: $navy;
-  color: #ffffff;
+  background: $white;
+  color: $black;
   padding: 0.95rem 1.25rem;
+  border-bottom: 2px solid $red;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -91,18 +97,20 @@ $muted: #475569;
   flex-wrap: wrap;
 
   &.head-sky {
-    background: linear-gradient(90deg, $navy 0%, #0369a1 100%);
+    background: #F9FAFB;
+    border-bottom: 2px solid $red;
   }
 
   h3 {
     font-size: 0.98rem;
-    font-weight: 700;
+    font-weight: 800;
+    color: $black;
   }
 
   .card-sub {
     display: block;
     font-size: 0.75rem;
-    color: #bae6fd;
+    color: $secondary;
   }
 }
 
@@ -126,15 +134,23 @@ $muted: #475569;
     label {
       font-size: 0.76rem;
       font-weight: 700;
-      color: $navy;
+      color: $black;
     }
 
     input,
     select {
       padding: 0.52rem 0.72rem;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #D1D5DB;
+      background: $white;
+      color: $black;
       font-size: 0.86rem;
+
+      &:focus {
+        outline: none;
+        border-color: $red;
+        box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.12);
+      }
     }
   }
 }
@@ -149,15 +165,15 @@ $muted: #475569;
   gap: 0.55rem;
 
   &.val-ok {
-    background: #f0fdf4;
-    border: 1px solid #86efac;
-    color: #14532d;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
   }
 
   &.val-err {
-    background: #fef2f2;
-    border: 1px solid #fca5a5;
-    color: #7f1d1d;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
   }
 
   .val-top {
@@ -189,16 +205,16 @@ $muted: #475569;
   .aula-chip {
     padding: 0.28rem 0.65rem;
     border-radius: 7px;
-    border: 1px solid #7dd3fc;
-    background: $sky-soft;
-    color: $navy;
+    border: 1px solid $red;
+    background: $white;
+    color: $red;
     font-size: 0.76rem;
     font-weight: 700;
     cursor: pointer;
 
     &:hover {
-      background: $sky;
-      color: #ffffff;
+      background: $red;
+      color: $white;
     }
   }
 }
@@ -213,17 +229,22 @@ $muted: #475569;
   select {
     padding: 0.42rem 0.7rem;
     border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    color: $black;
     font-size: 0.8rem;
 
     &::placeholder {
-      color: #cbd5e1;
+      color: #9CA3AF;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: $red;
     }
 
     option {
-      color: $navy;
+      color: $black;
     }
   }
 
@@ -233,6 +254,7 @@ $muted: #475569;
     gap: 0.3rem;
     font-size: 0.78rem;
     font-weight: 600;
+    color: $black;
     cursor: pointer;
   }
 }
@@ -248,8 +270,8 @@ table {
   font-size: 0.81rem;
 
   thead th {
-    background: #f8fafc;
-    color: $navy;
+    background: $subtle;
+    color: $black;
     font-size: 0.72rem;
     font-weight: 800;
     text-align: left;
@@ -260,30 +282,31 @@ table {
 
   tbody td {
     padding: 0.65rem 0.75rem;
-    border-bottom: 1px solid #edf2f7;
+    border-bottom: 1px solid $border;
     vertical-align: middle;
+    color: $black;
   }
 
   tbody tr.row-overcap {
-    background: #fff7ed;
+    background: #FEF2F2;
   }
 
   tbody tr:hover {
-    background: #f0f9ff;
+    background: $red-soft;
   }
 }
 
 .curso-main {
   font-weight: 700;
-  color: $navy;
+  color: $black;
 }
 
 .sub-txt {
   font-size: 0.71rem;
-  color: $muted;
+  color: $secondary;
 
   &.is-sub {
-    color: #0369a1;
+    color: $red;
     font-weight: 700;
   }
 }
@@ -312,16 +335,16 @@ table {
   .cap-bar {
     height: 6px;
     border-radius: 999px;
-    background: #e2e8f0;
+    background: $border;
     overflow: hidden;
   }
 
   .cap-fill {
     height: 100%;
-    background: $sky;
+    background: $red;
 
     &.over {
-      background: #dc2626;
+      background: #991B1B;
     }
   }
 }
@@ -329,20 +352,193 @@ table {
 .btn-mini {
   padding: 0.3rem 0.65rem;
   border-radius: 6px;
-  border: 1px solid $sky;
-  background: $sky-soft;
-  color: $navy;
+  border: 1px solid $red;
+  background: $white;
+  color: $red;
   font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
+  transition: all 0.15s ease;
 
   &:hover {
-    background: $sky;
-    color: #ffffff;
+    background: $red;
+    color: $white;
   }
 }
 
 .btn-sm {
   padding: 0.42rem 0.78rem;
   font-size: 0.78rem;
+}
+
+.badge-teoria {
+  background: $subtle;
+  color: $black;
+  border: 1px solid $black;
+}
+
+.badge-practica {
+  background: #FFF1F2;
+  color: $red;
+  border: 1px solid $red;
+}
+
+.badge-remoto {
+  background: $white;
+  color: $secondary;
+  border: 1px solid #9CA3AF;
+}
+
+.badge-semi {
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+.badge-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.22rem;
+}
+
+.coord-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 1.25rem;
+  background: $red-soft;
+  border-bottom: 1px solid $border;
+  font-size: 0.84rem;
+  color: $black;
+}
+
+.doc-mini,
+.coord-mini {
+  font-size: 0.72rem;
+  color: $secondary;
+  margin-top: 0.15rem;
+}
+
+.cap-clickable {
+  cursor: pointer;
+  padding: 0.25rem 0.35rem;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: $red-soft;
+  }
+}
+
+.action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.btn-alumnos {
+  border-color: $black;
+  background: $white;
+  color: $black;
+
+  &:hover {
+    background: $red-soft;
+    border-color: $red;
+    color: $red;
+  }
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 17, 17, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.modal-card {
+  width: min(860px, 100%);
+  max-height: 86vh;
+  background: $white;
+  border: 1px solid $border;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 44px rgba(17, 17, 17, 0.16);
+}
+
+.modal-head {
+  background: $white;
+  color: $black;
+  border-bottom: 2px solid $red;
+  padding: 0.95rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+
+  h3 {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: $black;
+  }
+
+  .card-sub {
+    display: block;
+    font-size: 0.78rem;
+    color: $secondary;
+  }
+}
+
+.btn-close-modal {
+  background: $white;
+  border: 1px solid $black;
+  color: $black;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 800;
+
+  &:hover {
+    background: $red;
+    border-color: $red;
+    color: $white;
+  }
+}
+
+.modal-body {
+  padding: 1rem 1.25rem 1.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.modal-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.5rem;
+}
+
+.meta-pill {
+  background: #F9FAFB;
+  border: 1px solid $border;
+  border-left: 3px solid $red;
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.79rem;
+  color: $black;
+}
+
+.modal-table-wrap {
+  max-height: 46vh;
+  overflow-y: auto;
+  border: 1px solid $border;
+  border-radius: 8px;
 }

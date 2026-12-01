@@ -8,7 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import utp.edu.pe.cruce_horarios.model.Reprogramacion;
+import utp.edu.pe.cruce_horarios.model.entity.Reprogramacion;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -114,6 +114,12 @@ public class NeonSyncService {
         ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS motivo VARCHAR(250)", List.of());
         ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS observacion_coordinador VARCHAR(250)", List.of());
         ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS porcentaje_asistencia DOUBLE PRECISION", List.of());
+        ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS modalidad VARCHAR(40)", List.of());
+        ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS tipo_clase VARCHAR(80)", List.of());
+        ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS tipo_salon VARCHAR(20)", List.of());
+        ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS cantidad_alumnos INTEGER", List.of());
+        ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS aforo_salon INTEGER", List.of());
+        ejecutar("ALTER TABLE reprogramaciones ADD COLUMN IF NOT EXISTS codigo_solicitud VARCHAR(40)", List.of());
 
         ejecutar("""
                 CREATE TABLE IF NOT EXISTS horarios_presenciales (
@@ -129,6 +135,7 @@ public class NeonSyncService {
                     carrera VARCHAR(150),
                     modalidad VARCHAR(40),
                     tipo_clase VARCHAR(80) NULL,
+                    tipo_salon VARCHAR(20),
                     aforo INTEGER,
                     inscritos INTEGER,
                     grado VARCHAR(30),
@@ -140,6 +147,7 @@ public class NeonSyncService {
                     tiempo_traslado_min INTEGER DEFAULT 15
                 )
                 """, List.of());
+        ejecutar("ALTER TABLE horarios_presenciales ADD COLUMN IF NOT EXISTS tipo_salon VARCHAR(20)", List.of());
 
         log.info("Esquema online verificado en Neon PostgreSQL ({}).",
                 enmascararCredenciales(neonConnectionString));

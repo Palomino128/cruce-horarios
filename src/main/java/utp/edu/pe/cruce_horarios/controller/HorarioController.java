@@ -1,8 +1,8 @@
 package utp.edu.pe.cruce_horarios.controller;
 
-import utp.edu.pe.cruce_horarios.model.Horario;
-import utp.edu.pe.cruce_horarios.model.Matricula;
-import utp.edu.pe.cruce_horarios.model.Reprogramacion;
+import utp.edu.pe.cruce_horarios.model.entity.Horario;
+import utp.edu.pe.cruce_horarios.model.entity.Matricula;
+import utp.edu.pe.cruce_horarios.model.entity.Reprogramacion;
 import utp.edu.pe.cruce_horarios.repository.HorarioRepository;
 import utp.edu.pe.cruce_horarios.repository.MatriculaRepository;
 import utp.edu.pe.cruce_horarios.repository.ReprogramacionRepository;
@@ -39,10 +39,10 @@ public class HorarioController {
     @Autowired(required = false)
     private NeonSyncService neonSyncService;
 
-    @Operation(summary = "GET /api/horarios/{codigo}", description = "Recupera la lista completa de horarios académicos asignados a un docente")
+    @Operation(summary = "GET /api/horarios/{codigo}", description = "Recupera la lista completa de horarios académicos regulares asignados a un docente (incluyendo sesiones de Teoría y Práctica)")
     @GetMapping("/{codigo}")
     public List<Horario> listarHorarios(@PathVariable String codigo) {
-        return horarioRepository.findByDocenteCodigo(codigo);
+        return cruceHorarioService.obtenerCargaRegularDocente(codigo);
     }
 
     @Operation(summary = "POST /api/horarios", description = "Valida reglas académicas (07:00-22:30, bloques de 45 min, traslado 15 min) e inserta un nuevo horario regular")
@@ -71,6 +71,11 @@ public class HorarioController {
             reprogramacion.setAula(reprogramacion.getAula().trim().toUpperCase());
         }
 
+        Optional<String> origenError = cruceHorarioService.autocompletarYValidarOrigenDocente(reprogramacion);
+        if (origenError.isPresent()) {
+            return ResponseEntity.badRequest().body(origenError.get());
+        }
+
         Optional<String> reglaIncumplida = cruceHorarioService.validarReglasAcademicas(reprogramacion);
         if (reglaIncumplida.isPresent()) {
             return ResponseEntity.badRequest().body(reglaIncumplida.get());
@@ -80,13 +85,34 @@ public class HorarioController {
                 cruceHorarioService.calcularDisponibilidadPresencial(reprogramacion);
         reprogramacion.setPorcentajeAsistencia(disp.porcentajeAsistencia());
 
-        if (reprogramacion.getAula() == null || reprogramacion.getAula().isBlank()) {
+        utp.edu.pe.cruce_horarios.model.enums.Modalidad mod =
+                utp.edu.pe.cruce_horarios.model.enums.Modalidad.fromTexto(reprogramacion.getModalidad());
+        reprogramacion.setModalidad(mod.name());
+        if (reprogramacion.getTipoClase() == null || reprogramacion.getTipoClase().isBlank()) {
+            reprogramacion.setTipoClase(mod == utp.edu.pe.cruce_horarios.model.enums.Modalidad.REMOTO
+                    ? "Teoría Remoto" : "Teoría Presencial");
+        }
+        reprogramacion.setTipoSalon(
+                utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase.fromTipoClase(reprogramacion.getTipoClase()).name());
+
+        if (mod == utp.edu.pe.cruce_horarios.model.enums.Modalidad.REMOTO) {
+            if (reprogramacion.getAula() == null || reprogramacion.getAula().isBlank()) {
+                reprogramacion.setAula("REMOTO");
+            }
+        } else if (reprogramacion.getAula() == null || reprogramacion.getAula().isBlank()) {
             String aulaCurso = horarioRepository.findByCurso(reprogramacion.getCurso()).stream()
                     .map(Horario::getAula)
                     .filter(a -> a != null && !a.isBlank())
                     .findFirst()
                     .orElse("A101");
             reprogramacion.setAula(aulaCurso);
+        }
+        if (reprogramacion.getCantidadAlumnos() == null || reprogramacion.getCantidadAlumnos() <= 0) {
+            reprogramacion.setCantidadAlumnos(disp.totalEstudiantes() > 0 ? disp.totalEstudiantes() : 25);
+        }
+        if (reprogramacion.getAforoSalon() == null && mod != utp.edu.pe.cruce_horarios.model.enums.Modalidad.REMOTO) {
+            Integer aforo = cruceHorarioService.obtenerAforoDeAula(reprogramacion.getAula());
+            reprogramacion.setAforoSalon(aforo != null ? aforo : 40);
         }
         if (reprogramacion.getEstado() == null || reprogramacion.getEstado().isBlank()) {
             reprogramacion.setEstado("SOLICITADO");
@@ -95,16 +121,36 @@ public class HorarioController {
             reprogramacion.setMotivo("Recuperación programada");
         }
 
+        if (reprogramacion.getSemanaAcademica() == null && reprogramacion.getFecha() != null) {
+            reprogramacion.setSemanaAcademica(cruceHorarioService.calcularSemanaAcademica(reprogramacion.getFecha()));
+        }
+
         Reprogramacion guardada = reprogramacionRepository.save(reprogramacion);
+        if (guardada.getCodigoSolicitud() == null || guardada.getCodigoSolicitud().isBlank()) {
+            guardada.setCodigoSolicitud(String.format("#REP-2026-%04d", guardada.getId()));
+            guardada = reprogramacionRepository.save(guardada);
+        }
         if (neonSyncService != null) {
             neonSyncService.sincronizarReprogramacionInsert(guardada);
         }
 
+        CruceHorarioService.ResumenCargaDocente resumenCarga =
+                cruceHorarioService.calcularResumenCargaDocente(guardada.getDocenteCodigo());
+        String avisoContrato = resumenCarga.excedeLimite() ? " [AVISO: " + resumenCarga.alertaContrato() + "]" : "";
+
+        String tipoSesionTexto = "PRACTICA".equalsIgnoreCase(guardada.getTipoSalon())
+                ? "Clase Práctica"
+                : "Clase Teórica";
+        String entornoTexto = guardada.getEsAulaVirtual()
+                ? "Clase Virtual (Aula " + guardada.getAula() + ")"
+                : "Aula Física (" + guardada.getAula() + ")";
         if (disp.conCruce() == 0) {
-            return ResponseEntity.ok("Reprogramación registrada sin cruces.");
+            return ResponseEntity.ok("Reprogramación de " + tipoSesionTexto + " — " + entornoTexto
+                    + " (Semana " + guardada.getSemanaAcademica() + ") registrada sin cruces." + avisoContrato);
         }
-        return ResponseEntity.ok("Reprogramación registrada (asistencia estimada de estudiantes: "
-                + disp.porcentajeAsistencia() + "%).");
+        return ResponseEntity.ok("Reprogramación de " + tipoSesionTexto + " — " + entornoTexto
+                + " (Semana " + guardada.getSemanaAcademica() + ") registrada (asistencia estimada de estudiantes: "
+                + disp.porcentajeAsistencia() + "%)." + avisoContrato);
     }
 
     @Operation(summary = "GET /api/horarios/reprogramaciones", description = "Lista todas las reprogramaciones registradas")
@@ -191,6 +237,28 @@ public class HorarioController {
         matricula.setEstudianteCodigo(estCod);
         matricula.setCurso(curso);
         return ResponseEntity.ok(matriculaRepository.save(matricula));
+    }
+
+    @Operation(summary = "GET /api/horarios/carga-docente/{codigo}", description = "Devuelve el régimen contractual (Tiempo Parcial/Completo), horas regulares por semana, horas de recuperación y margen disponible del docente")
+    @GetMapping("/carga-docente/{codigo}")
+    public ResponseEntity<CruceHorarioService.ResumenCargaDocente> obtenerCargaDocente(@PathVariable String codigo) {
+        return ResponseEntity.ok(cruceHorarioService.calcularResumenCargaDocente(codigo));
+    }
+
+    @Operation(summary = "GET /api/horarios/reprogramaciones/asistencia-estimada", description = "Evalúa cuántos alumnos matriculados en un curso/sección pueden asistir sin cruce en una nueva fecha y franja")
+    @GetMapping("/reprogramaciones/asistencia-estimada")
+    public ResponseEntity<CruceHorarioService.DisponibilidadPresencial> calcularAsistenciaEstimada(
+            @RequestParam(required = false, defaultValue = "") String codCurso,
+            @RequestParam(required = false, defaultValue = "") String seccion,
+            @RequestParam(required = false, defaultValue = "") String curso,
+            @RequestParam String fecha,
+            @RequestParam String horaInicio,
+            @RequestParam String horaFin) {
+        java.time.LocalDate f = java.time.LocalDate.parse(fecha.trim());
+        java.time.LocalTime hi = java.time.LocalTime.parse(horaInicio.trim().length() == 5 ? horaInicio.trim() + ":00" : horaInicio.trim());
+        java.time.LocalTime hf = java.time.LocalTime.parse(horaFin.trim().length() == 5 ? horaFin.trim() + ":00" : horaFin.trim());
+        return ResponseEntity.ok(
+                cruceHorarioService.calcularAsistenciaEstimada(codCurso, seccion, curso, f, hi, hf));
     }
 
     @Operation(summary = "POST /api/horarios/disponibilidad-presencial", description = "Calcula el porcentaje de estudiantes matriculados que pueden asistir presencialmente a la clase de recuperación")

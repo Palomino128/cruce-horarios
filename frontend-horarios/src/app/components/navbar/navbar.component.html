@@ -3,18 +3,14 @@
 
   <div class="header-top">
     <a [routerLink]="mostrarUsuarioYMenu ? '/consulta-horario' : '/login'" class="brand brand-link">
-      <div class="brand-icon" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-             stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-          <line x1="16" y1="2" x2="16" y2="6"></line>
-          <line x1="8" y1="2" x2="8" y2="6"></line>
-          <line x1="3" y1="10" x2="21" y2="10"></line>
-        </svg>
+      <div class="utp-isotipo" aria-label="Universidad Tecnológica del Perú (UTP)">
+        <span class="utp-box utp-u">U</span>
+        <span class="utp-box utp-t">T</span>
+        <span class="utp-box utp-p">P</span>
       </div>
       <div class="brand-text">
-        <h1 class="brand-title">{{ titulo }}</h1>
-        <span class="brand-sub">{{ subtitulo }} · Periodo 2026-II</span>
+        <h1 class="brand-title">Sistema de Verificación de Cruce de Horarios</h1>
+        <span class="brand-sub">Universidad Tecnológica del Perú · Periodo 2026-II</span>
       </div>
     </a>
 
@@ -22,7 +18,7 @@
       @if (mostrarUsuarioYMenu) {
         <div class="user-info">
           <span class="user-name">{{ nombreUsuario }}</span>
-          <span class="user-role">{{ sesionActiva!.rol }}</span>
+          <span class="user-role-badge">{{ sesionActiva!.rol }}</span>
         </div>
         <div class="user-avatar" aria-hidden="true">{{ iniciales }}</div>
         <button type="button" class="btn-logout" (click)="cerrarSesion()">Cerrar Sesión</button>

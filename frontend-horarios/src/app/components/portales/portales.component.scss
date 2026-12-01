@@ -1,10 +1,11 @@
-$navy: #0b2545;
-$navy-mid: #13315c;
-$sky: #0284c7;
-$sky-bright: #0ea5e9;
-$sky-soft: #e0f2fe;
-$border: #dbe4f0;
-$muted: #475569;
+$red: #C8102E;
+$red-hover: #A50D26;
+$red-soft: #FFF5F6;
+$black: #111111;
+$secondary: #4B5563;
+$border: #E5E7EB;
+$subtle: #F3F4F6;
+$white: #FFFFFF;
 
 .hub-page {
   display: flex;
@@ -13,9 +14,10 @@ $muted: #475569;
 }
 
 .hub-hero {
-  background: linear-gradient(135deg, $navy 0%, $navy-mid 65%, #0369a1 100%);
-  color: #ffffff;
-  border: none;
+  background: $white;
+  color: $black;
+  border: 1px solid $border;
+  border-left: 5px solid $red;
   padding: 1.75rem 2rem;
   display: flex;
   align-items: center;
@@ -32,7 +34,7 @@ $muted: #475569;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
-    color: #7dd3fc;
+    color: $red;
     margin-bottom: 0.4rem;
   }
 
@@ -41,11 +43,12 @@ $muted: #475569;
     font-weight: 800;
     line-height: 1.25;
     margin-bottom: 0.5rem;
+    color: $black;
   }
 
   p {
     font-size: 0.9rem;
-    color: #e2e8f0;
+    color: $secondary;
   }
 
   .hero-stats {
@@ -58,20 +61,20 @@ $muted: #475569;
     min-width: 118px;
     padding: 0.85rem 1rem;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: #F9FAFB;
+    border: 1px solid $border;
     text-align: center;
 
     .stat-num {
       display: block;
       font-size: 1.35rem;
       font-weight: 800;
-      color: #ffffff;
+      color: $red;
     }
 
     .stat-label {
       font-size: 0.73rem;
-      color: #bae6fd;
+      color: $secondary;
       font-weight: 600;
     }
   }
@@ -87,6 +90,7 @@ $muted: #475569;
   padding: 1.45rem;
   cursor: pointer;
   border: 2px solid $border;
+  background: $white;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
   display: flex;
   flex-direction: column;
@@ -94,14 +98,14 @@ $muted: #475569;
 
   &:hover {
     transform: translateY(-3px);
-    border-color: $sky-bright;
-    box-shadow: 0 12px 26px rgba(11, 37, 69, 0.12);
+    border-color: $red;
+    box-shadow: 0 10px 24px rgba(17, 17, 17, 0.08);
   }
 
   &.selected {
-    border-color: $sky;
-    background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
-    box-shadow: 0 10px 24px rgba(2, 132, 199, 0.18);
+    border-color: $red;
+    background: $red-soft;
+    box-shadow: 0 8px 20px rgba(200, 16, 46, 0.12);
   }
 
   .hub-card-top {
@@ -117,20 +121,20 @@ $muted: #475569;
     border-radius: 12px;
     display: grid;
     place-items: center;
-    background: $sky-soft;
-    color: $navy;
-    border: 1px solid #bae6fd;
+    background: $red-soft;
+    color: $red;
+    border: 1px solid #F5C2C7;
   }
 
   h3 {
     font-size: 1.12rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 
   p {
     font-size: 0.86rem;
-    color: $muted;
+    color: $secondary;
     flex: 1;
   }
 
@@ -140,21 +144,21 @@ $muted: #475569;
     justify-content: space-between;
     gap: 0.5rem;
     padding-top: 0.75rem;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid $border;
     font-size: 0.78rem;
-    color: $muted;
+    color: $secondary;
 
     code {
       padding: 0.15rem 0.45rem;
       border-radius: 5px;
-      background: #f1f5f9;
-      color: $navy;
+      background: $subtle;
+      color: $black;
       font-weight: 700;
     }
 
     .check-state {
       font-weight: 700;
-      color: $sky;
+      color: $red;
     }
   }
 }
@@ -176,19 +180,19 @@ $muted: #475569;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
-  background: #f1f5f9;
-  color: $muted;
+  background: $subtle;
+  color: $secondary;
   border: 1px solid $border;
 
   &.active {
-    background: $navy;
-    color: #ffffff;
-    border-color: $navy;
+    background: $red;
+    color: $white;
+    border-color: $red;
   }
 }
 
 .step-arrow {
-  color: $sky;
+  color: $red;
   font-weight: 800;
 }
 
@@ -199,9 +203,9 @@ $muted: #475569;
 }
 
 .portal-banner {
-  background: #ffffff;
+  background: $white;
   border: 1px solid $border;
-  border-left: 6px solid $sky;
+  border-left: 5px solid $red;
   border-radius: 12px;
   padding: 1.25rem 1.5rem;
   display: flex;
@@ -209,10 +213,10 @@ $muted: #475569;
   align-items: center;
   flex-wrap: wrap;
   gap: 1rem;
-  box-shadow: 0 6px 20px rgba(11, 37, 69, 0.06);
+  box-shadow: 0 4px 16px rgba(17, 17, 17, 0.05);
 
   &.banner-coordinador {
-    border-left-color: $navy;
+    border-left-color: $black;
   }
 
   .portal-kicker {
@@ -220,18 +224,18 @@ $muted: #475569;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.06em;
-    color: $sky;
+    color: $red;
     margin-bottom: 0.2rem;
   }
 
   h2 {
     font-size: 1.35rem;
-    color: $navy;
+    color: $black;
     margin-bottom: 0.2rem;
   }
 
   p {
     font-size: 0.88rem;
-    color: $muted;
+    color: $secondary;
   }
 }

@@ -7,7 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import utp.edu.pe.cruce_horarios.model.HorarioPresencial;
+import utp.edu.pe.cruce_horarios.model.entity.HorarioPresencial;
 import utp.edu.pe.cruce_horarios.repository.HorarioPresencialRepository;
 import utp.edu.pe.cruce_horarios.service.CruceHorarioService;
 
@@ -62,19 +62,23 @@ public class HorarioPresencialController {
             List<AulaAforoDto> aulasSugeridas
     ) {}
 
-    @Operation(summary = "GET /api/horarios-presenciales", description = "Lista paginada y filtrable de los registros de horarios presenciales (con CLASE limpia, AFORO e INSCRITOS)")
+    @Operation(summary = "GET /api/horarios-presenciales", description = "Lista paginada y filtrable de los 10,227 registros (todas las modalidades: PRESENCIAL, REMOTO, SEMIPRESENCIAL y tipo TEORIA/PRACTICA)")
     @GetMapping
     public Map<String, Object> listar(
             @RequestParam(required = false, defaultValue = "") String q,
             @RequestParam(required = false, defaultValue = "") String dia,
             @RequestParam(required = false, defaultValue = "") String clase,
+            @RequestParam(required = false, defaultValue = "") String carrera,
+            @RequestParam(required = false, defaultValue = "") String modalidad,
+            @RequestParam(required = false, defaultValue = "") String tipoSalon,
             @RequestParam(required = false, defaultValue = "false") boolean soloSobrecupo,
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "20") int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 100);
         Page<HorarioPresencial> result = horarioPresencialRepository.buscarFiltrado(
-                q.trim(), dia.trim(), clase.trim(), soloSobrecupo, PageRequest.of(safePage, safeSize));
+                q.trim(), dia.trim(), clase.trim(), carrera.trim(), modalidad.trim(), tipoSalon.trim(), soloSobrecupo,
+                PageRequest.of(safePage, safeSize));
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("content", result.getContent());
@@ -85,10 +89,15 @@ public class HorarioPresencialController {
         response.put("totalRegistros", horarioPresencialRepository.count());
         response.put("totalSobrecupo", horarioPresencialRepository.countSobrecupo());
         response.put("totalAulas", horarioPresencialRepository.listarAulasConAforo().size());
+        response.put("totalPresencial", horarioPresencialRepository.countByModalidadIgnoreCase("PRESENCIAL"));
+        response.put("totalRemoto", horarioPresencialRepository.countByModalidadIgnoreCase("REMOTO"));
+        response.put("totalSemipresencial", horarioPresencialRepository.countByModalidadIgnoreCase("SEMIPRESENCIAL"));
+        response.put("totalTeoria", horarioPresencialRepository.countByTipoSalonIgnoreCase("TEORIA"));
+        response.put("totalPractica", horarioPresencialRepository.countByTipoSalonIgnoreCase("PRACTICA"));
         return response;
     }
 
-    @Operation(summary = "GET /api/horarios-presenciales/resumen", description = "Conteo total, total de aulas limpias, clases con sobrecupo y muestra inicial")
+    @Operation(summary = "GET /api/horarios-presenciales/resumen", description = "Conteo total por modalidad, tipo Teoría/Práctica, aulas limpias, sobrecupo y muestra inicial")
     @GetMapping("/resumen")
     public Map<String, Object> resumen() {
         List<HorarioPresencial> muestra = horarioPresencialRepository.findTop10ByOrderByIdAsc();
@@ -99,6 +108,11 @@ public class HorarioPresencialController {
         res.put("totalRegistros", horarioPresencialRepository.count());
         res.put("totalAulas", horarioPresencialRepository.listarAulasConAforo().size());
         res.put("totalSobrecupo", horarioPresencialRepository.countSobrecupo());
+        res.put("totalPresencial", horarioPresencialRepository.countByModalidadIgnoreCase("PRESENCIAL"));
+        res.put("totalRemoto", horarioPresencialRepository.countByModalidadIgnoreCase("REMOTO"));
+        res.put("totalSemipresencial", horarioPresencialRepository.countByModalidadIgnoreCase("SEMIPRESENCIAL"));
+        res.put("totalTeoria", horarioPresencialRepository.countByTipoSalonIgnoreCase("TEORIA"));
+        res.put("totalPractica", horarioPresencialRepository.countByTipoSalonIgnoreCase("PRACTICA"));
         res.put("muestraClases", muestraClases);
         return res;
     }
@@ -110,6 +124,54 @@ public class HorarioPresencialController {
                 .map(row -> new AulaAforoDto(
                         row[0] == null ? "" : String.valueOf(row[0]),
                         row[1] == null ? null : ((Number) row[1]).intValue()))
+                .toList();
+    }
+
+    @Operation(summary = "GET /api/horarios-presenciales/aulas-libres", description = "Devuelve los salones 100% libres en la base presencial para un día, franja horaria, tipo (TEORIA/PRACTICA), entorno (virtual/físico) y mínimo de inscritos")
+    @GetMapping("/aulas-libres")
+    public List<AulaAforoDto> listarAulasLibres(
+            @RequestParam String dia,
+            @RequestParam String horaInicio,
+            @RequestParam String horaFin,
+            @RequestParam(required = false, defaultValue = "0") int inscritos,
+            @RequestParam(required = false, defaultValue = "") String tipoSalon,
+            @RequestParam(required = false, defaultValue = "false") boolean virtual) {
+
+        String diaNorm = normalizarDiaEspanol(dia);
+        LocalTime hi = LocalTime.parse(horaInicio.trim().length() == 5 ? horaInicio.trim() + ":00" : horaInicio.trim());
+        LocalTime hf = LocalTime.parse(horaFin.trim().length() == 5 ? horaFin.trim() + ":00" : horaFin.trim());
+        int minInscritos = Math.max(0, inscritos);
+        String tipoReq = tipoSalon == null ? "" : tipoSalon.trim().toUpperCase();
+
+        if (virtual) {
+            return horarioPresencialRepository.listarAulasConAforo().stream()
+                    .map(row -> new AulaAforoDto(
+                            row[0] == null ? "" : String.valueOf(row[0]).trim().toUpperCase(),
+                            row[1] == null ? 0 : ((Number) row[1]).intValue()))
+                    .filter(a -> a.clase().startsWith("AV"))
+                    .limit(30)
+                    .toList();
+        }
+
+        List<HorarioPresencial> todosDia = horarioPresencialRepository.findByDiaClaseIgnoreCase(diaNorm);
+        java.util.Set<String> ocupadas = todosDia.stream()
+                .filter(h -> h.getClase() != null && cruceHorarioService.seSolapan(h.getHoraInicio(), h.getHoraFin(), hi, hf))
+                .map(h -> h.getClase().trim().toUpperCase())
+                .collect(java.util.stream.Collectors.toSet());
+
+        return horarioPresencialRepository.listarAulasConAforo().stream()
+                .map(row -> new AulaAforoDto(
+                        row[0] == null ? "" : String.valueOf(row[0]).trim().toUpperCase(),
+                        row[1] == null ? 0 : ((Number) row[1]).intValue()))
+                .filter(a -> !a.clase().isBlank() && !cruceHorarioService.esCodigoAulaVirtual(a.clase()))
+                .filter(a -> !ocupadas.contains(a.clase()))
+                .filter(a -> a.aforo() >= minInscritos)
+                .filter(a -> {
+                    if (tipoReq.isBlank()) return true;
+                    List<String> tipos = horarioPresencialRepository.obtenerTiposDeSalonPorAula(a.clase());
+                    return tipos == null || tipos.isEmpty() || tipos.stream().anyMatch(t -> tipoReq.equalsIgnoreCase(t));
+                })
+                .limit(40)
                 .toList();
     }
 

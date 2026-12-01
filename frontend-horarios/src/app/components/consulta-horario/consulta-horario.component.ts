@@ -7,14 +7,46 @@ import { catchError } from 'rxjs/operators';
 import { HorarioService } from '../../services/horario.service';
 import { DocenteService } from '../../services/docente.service';
 import { EstudianteService } from '../../services/estudiante.service';
-import { Docente } from '../../models/docente.model';
-import { Estudiante } from '../../models/estudiante.model';
-import { Horario } from '../../models/horario.model';
-import { Reprogramacion } from '../../models/reprogramacion.model';
-import { etiquetaCortaAula, etiquetaUbicacionAula, obtenerInfoAula } from '../../utils/sedes-utp.util';
+import { CoordinadorService } from '../../services/coordinador.service';
+import {
+  Coordinador,
+  Docente,
+  Estudiante,
+  Horario,
+  MODALIDADES_CATALOGO,
+  Reprogramacion,
+  ResumenCargaDocente,
+  TIPOS_SALON_CATALOGO,
+  clasificarTipoSalon,
+  etiquetaModalidad,
+  normalizarModalidad
+} from '../../models';
+import {
+  ClaveSede,
+  esAulaVirtual,
+  etiquetaCortaAula,
+  etiquetaUbicacionAula,
+  obtenerInfoAula,
+  ubicacionCortaSinSede
+} from '../../utils/sedes-utp.util';
 
 export type TipoConsulta = 'docente' | 'estudiante';
 type ModoVisualizacion = 'tabla' | 'calendario';
+
+interface SalonAsignadoItem {
+  codigo: string;
+  esVirtual: boolean;
+  tipoSalon: 'TEORIA' | 'PRACTICA';
+  ubicacionCorta: string;
+  pisoOrden: number;
+  claveSede: Exclude<ClaveSede, 'TODAS'>;
+}
+
+interface GrupoSalonesSede {
+  clave: Exclude<ClaveSede, 'TODAS'>;
+  titulo: string;
+  salones: SalonAsignadoItem[];
+}
 
 interface Persona {
   codigo: string;
@@ -34,6 +66,7 @@ interface EventoCalendario {
   aula: string;
   docenteCodigo: string;
   detalle: string;
+  semanaAcademica?: number;
 }
 
 const DIAS_ES: Record<string, string> = {
@@ -73,9 +106,15 @@ export class ConsultaHorarioComponent implements OnInit {
 
   readonly bloquesAcademicos = BLOQUES_ACADEMICOS;
   readonly diasCalendario = ORDEN_DIAS.map(clave => ({ clave, nombre: DIAS_ES[clave] }));
+  readonly modalidades = MODALIDADES_CATALOGO;
+  readonly tiposSalon = TIPOS_SALON_CATALOGO;
 
   tipo: TipoConsulta = 'docente';
   codigo = 'DOC-101';
+  carreraFiltro = '';
+  modalidadFiltro = '';
+  tipoSalonFiltro = '';
+  filtroSedeSalones: ClaveSede = 'TODAS';
   readonly modoVista = signal<ModoVisualizacion>('tabla');
   mostrarSugerencias = false;
 
@@ -83,11 +122,13 @@ export class ConsultaHorarioComponent implements OnInit {
   soloEstudiante = false;
   esDocenteLogueado = false;
 
+  coordinadoresCatalogo: Coordinador[] = [];
   docentesCatalogo: Docente[] = [];
   estudiantesCatalogo: Estudiante[] = [];
   docentesMap: Record<string, Docente> = {};
 
   persona: Persona | null = null;
+  resumenCarga: ResumenCargaDocente | null = null;
   horarios: Horario[] = [];
   reprogramaciones: Reprogramacion[] = [];
 
@@ -105,6 +146,7 @@ export class ConsultaHorarioComponent implements OnInit {
     private horarioService: HorarioService,
     private docenteService: DocenteService,
     private estudianteService: EstudianteService,
+    private coordinadorService: CoordinadorService,
     private route: ActivatedRoute,
     private router: Router,
     private location: Location,
@@ -115,6 +157,9 @@ export class ConsultaHorarioComponent implements OnInit {
     const modoRuta = this.route.snapshot.data['modo'] as TipoConsulta | undefined;
     const modo = this.modoFijo ?? modoRuta;
     const sesion = this.horarioService.getSesionActiva();
+    if (sesion?.carrera) {
+      this.carreraFiltro = sesion.carrera;
+    }
     const consultaPrevia = this.horarioService.getEstadoConsulta();
 
     if (!modo && !sesion) {
@@ -211,9 +256,80 @@ export class ConsultaHorarioComponent implements OnInit {
     if (!this.salonesAsignados.length) {
       return 'Sin asignar';
     }
-    return this.salonesAsignados
-      .map(s => `${s} (${etiquetaCortaAula(s)})`)
-      .join(' · ');
+    const grupos = this.salonesAgrupadosPorSede;
+    return grupos.map(g => `${g.titulo.replace('SEDE ', '').replace('ENTORNO ', '')}: ${g.salones.length}`).join(' · ');
+  }
+
+  get salonesAgrupadosPorSede(): GrupoSalonesSede[] {
+    const mapa = new Map<string, SalonAsignadoItem>();
+
+    const registrar = (aulaRaw?: string | null, tipo?: 'TEORIA' | 'PRACTICA') => {
+      const codigo = (aulaRaw ?? '').trim().toUpperCase();
+      if (!codigo) return;
+      const info = obtenerInfoAula(codigo);
+      const claveSede: Exclude<ClaveSede, 'TODAS'> = info.claveSede ?? 'PARRA_2';
+      const existente = mapa.get(codigo);
+      if (existente) {
+        if (tipo === 'PRACTICA') {
+          existente.tipoSalon = 'PRACTICA';
+        }
+        return;
+      }
+      mapa.set(codigo, {
+        codigo,
+        esVirtual: info.esVirtual,
+        tipoSalon: tipo ?? 'TEORIA',
+        ubicacionCorta: ubicacionCortaSinSede(codigo),
+        pisoOrden: info.pisoOrden,
+        claveSede
+      });
+    };
+
+    for (const h of this.horarios) {
+      registrar(h.aula, this.tipoSalonClave(h));
+    }
+    for (const r of this.reprogramaciones) {
+      if (r.estado !== 'RECHAZADO') {
+        const t = r.tipoSalon === 'PRACTICA' || clasificarTipoSalon(r.tipoClase) === 'PRACTICA' ? 'PRACTICA' : 'TEORIA';
+        registrar(r.aula, t);
+      }
+    }
+
+    const ordenSedes: Array<{ clave: Exclude<ClaveSede, 'TODAS'>; titulo: string }> = [
+      { clave: 'TACNA_ARICA', titulo: 'SEDE TACNA Y ARICA' },
+      { clave: 'PARRA_1', titulo: 'SEDE PARRA 1' },
+      { clave: 'PARRA_2', titulo: 'SEDE PARRA 2' },
+      { clave: 'VIRTUAL', titulo: 'ENTORNO VIRTUAL UTP' }
+    ];
+
+    const todos = [...mapa.values()];
+    const resultado: GrupoSalonesSede[] = [];
+
+    for (const sede of ordenSedes) {
+      const lista = todos
+        .filter(s => s.claveSede === sede.clave)
+        .sort((a, b) => a.pisoOrden - b.pisoOrden || a.codigo.localeCompare(b.codigo));
+      if (lista.length > 0) {
+        resultado.push({ clave: sede.clave, titulo: sede.titulo, salones: lista });
+      }
+    }
+    return resultado;
+  }
+
+  get salonesAgrupadosFiltrados(): GrupoSalonesSede[] {
+    if (this.filtroSedeSalones === 'TODAS') {
+      return this.salonesAgrupadosPorSede;
+    }
+    return this.salonesAgrupadosPorSede.filter(g => g.clave === this.filtroSedeSalones);
+  }
+
+  contarSalonesPorSede(clave: ClaveSede): number {
+    if (clave === 'TODAS') return this.salonesAsignados.length;
+    return this.salonesAgrupadosPorSede.find(g => g.clave === clave)?.salones.length ?? 0;
+  }
+
+  esVirtual(aula?: string | null): boolean {
+    return esAulaVirtual(aula);
   }
 
   etiquetaAulaSede(aula?: string): string {
@@ -228,13 +344,51 @@ export class ConsultaHorarioComponent implements OnInit {
     return obtenerInfoAula(aula).esSubterranea;
   }
 
+  get horariosFiltrados(): Horario[] {
+    return this.horarios.filter(h => {
+      if (this.modalidadFiltro && normalizarModalidad(h.modalidad) !== this.modalidadFiltro) {
+        return false;
+      }
+      if (this.tipoSalonFiltro && this.tipoSalonClave(h) !== this.tipoSalonFiltro) {
+        return false;
+      }
+      return true;
+    });
+  }
+
   get totalPaginasHorarios(): number {
-    return Math.max(1, Math.ceil(this.horarios.length / this.tamPaginaHorarios));
+    return Math.max(1, Math.ceil(this.horariosFiltrados.length / this.tamPaginaHorarios));
   }
 
   get horariosPaginados(): Horario[] {
     const ini = (this.paginaHorarios - 1) * this.tamPaginaHorarios;
-    return this.horarios.slice(ini, ini + this.tamPaginaHorarios);
+    return this.horariosFiltrados.slice(ini, ini + this.tamPaginaHorarios);
+  }
+
+  modalidadClave(h: Horario): string {
+    return normalizarModalidad(h.modalidad);
+  }
+
+  modalidadEtiqueta(modalidad?: string | null): string {
+    return etiquetaModalidad(modalidad);
+  }
+
+  tipoSalonClave(h: Horario): 'TEORIA' | 'PRACTICA' {
+    if (h.tipoSalon === 'PRACTICA') return 'PRACTICA';
+    if (h.tipoSalon === 'TEORIA') return 'TEORIA';
+    return clasificarTipoSalon(h.tipoClase);
+  }
+
+  porcentajeOcupacion(h: Horario): number {
+    const aforo = h.aforo ?? 40;
+    const inscritos = h.inscritos ?? 0;
+    return aforo > 0 ? Math.min(100, Math.round((inscritos * 100) / aforo)) : 0;
+  }
+
+  cuposLibres(h: Horario): number {
+    const aforo = h.aforo ?? 40;
+    const inscritos = h.inscritos ?? 0;
+    return Math.max(0, aforo - inscritos);
   }
 
   cambiarVista(modo: ModoVisualizacion): void {
@@ -313,12 +467,29 @@ export class ConsultaHorarioComponent implements OnInit {
           curso: r.curso,
           aula: r.aula || 'Por asignar',
           docenteCodigo: r.docenteCodigo,
-          detalle: `Recup. ${this.fechaEs(r.fecha)}`
+          detalle: `${this.fechaEs(r.fecha)} · ${this.hora(r.horaInicio)}–${this.hora(r.horaFin)}`,
+          semanaAcademica: r.semanaAcademica ?? this.calcularSemanaDeFecha(r.fecha)
         });
       }
     }
 
     return eventos;
+  }
+
+  calcularSemanaDeFecha(fecha?: string): number {
+    if (!fecha) return 1;
+    const [y, m, d] = fecha.split('-').map(Number);
+    if (!y || !m || !d) return 1;
+    const inicio = new Date(2026, 7, 24); // 24 Ago 2026 (Semana 1)
+    const target = new Date(y, m - 1, d);
+    const diffDias = Math.floor((target.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
+    const sem = Math.floor(diffDias / 7) + 1;
+    return Math.max(1, Math.min(18, sem));
+  }
+
+  porcentajeCargaContractual(): number {
+    if (!this.resumenCarga || this.resumenCarga.horasMaximas <= 0) return 0;
+    return Math.min(100, Math.round((this.resumenCarga.cargaTotal * 100) / this.resumenCarga.horasMaximas));
   }
 
   cambiarTipo(tipo: TipoConsulta): void {
@@ -358,10 +529,9 @@ export class ConsultaHorarioComponent implements OnInit {
     this.limpiarResultados();
     this.cargando = true;
 
-    const persona$ = (this.tipo === 'docente'
-      ? this.docenteService.buscarPorCodigo(codigo)
-      : this.estudianteService.buscarPorCodigo(codigo)
-    ).pipe(catchError(() => of(null)));
+    const persona$ = this.tipo === 'docente'
+      ? this.docenteService.buscarPorCodigo(codigo).pipe(catchError(() => of(null)))
+      : this.estudianteService.buscarPorCodigo(codigo).pipe(catchError(() => of(null)));
 
     const horarios$ = (this.tipo === 'docente'
       ? this.horarioService.horariosDocente(codigo)
@@ -373,8 +543,12 @@ export class ConsultaHorarioComponent implements OnInit {
       : this.horarioService.reprogramacionesEstudiante(codigo)
     ).pipe(catchError(() => of([] as Reprogramacion[])));
 
-    forkJoin({ persona: persona$, horarios: horarios$, reprogramaciones: reprogramaciones$ }).subscribe({
-      next: ({ persona, horarios, reprogramaciones }) => {
+    const carga$ = this.tipo === 'docente'
+      ? this.horarioService.obtenerCargaDocente(codigo).pipe(catchError(() => of(null)))
+      : of(null);
+
+    forkJoin({ persona: persona$, horarios: horarios$, reprogramaciones: reprogramaciones$, carga: carga$ }).subscribe({
+      next: ({ persona, horarios, reprogramaciones, carga }) => {
         this.cargando = false;
         this.buscado = true;
         if (!persona) {
@@ -383,6 +557,7 @@ export class ConsultaHorarioComponent implements OnInit {
           return;
         }
         this.persona = persona;
+        this.resumenCarga = carga;
         this.horarios = [...horarios].sort(
           (a, b) =>
             ORDEN_DIAS.indexOf(a.dia) - ORDEN_DIAS.indexOf(b.dia) ||
@@ -471,11 +646,19 @@ export class ConsultaHorarioComponent implements OnInit {
     return x < finMin && inicioMin < y;
   }
 
+  get coordinadorSeleccionado(): Coordinador | null {
+    if (!this.carreraFiltro) return null;
+    const target = this.carreraFiltro.trim().toLowerCase();
+    return this.coordinadoresCatalogo.find(c => c.carrera.trim().toLowerCase() === target) ?? null;
+  }
+
   private cargarCatalogos(): void {
     forkJoin({
       docentes: this.docenteService.listar().pipe(catchError(() => of([] as Docente[]))),
-      estudiantes: this.estudianteService.listar().pipe(catchError(() => of([] as Estudiante[])))
-    }).subscribe(({ docentes, estudiantes }) => {
+      estudiantes: this.estudianteService.listar().pipe(catchError(() => of([] as Estudiante[]))),
+      coordinadores: this.coordinadorService.listarCoordinadores().pipe(catchError(() => of([] as Coordinador[])))
+    }).subscribe(({ docentes, estudiantes, coordinadores }) => {
+      this.coordinadoresCatalogo = coordinadores;
       this.docentesCatalogo = docentes.filter(d => !d.codigo.toUpperCase().startsWith('COORD'));
       this.estudiantesCatalogo = estudiantes;
       const mapa: Record<string, Docente> = {};
@@ -491,6 +674,7 @@ export class ConsultaHorarioComponent implements OnInit {
 
   private limpiarResultados(): void {
     this.persona = null;
+    this.resumenCarga = null;
     this.horarios = [];
     this.reprogramaciones = [];
     this.paginaHorarios = 1;

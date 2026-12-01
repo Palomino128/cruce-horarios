@@ -86,6 +86,16 @@
         }
       </div>
 
+      <div class="field">
+        <label for="carreraConsulta">Carrera / Coordinador</label>
+        <select id="carreraConsulta" name="carreraFiltro" [(ngModel)]="carreraFiltro">
+          <option value="">Todas las carreras ({{ coordinadoresCatalogo.length || 31 }})</option>
+          @for (c of coordinadoresCatalogo; track c.codigo) {
+            <option [value]="c.carrera">{{ c.carrera }} — {{ c.nombreCompleto }}</option>
+          }
+        </select>
+      </div>
+
       <div class="search-actions">
         <button class="btn btn-secondary" type="button" (click)="limpiarBusqueda()">Limpiar</button>
         <button class="btn btn-primary" type="submit" [disabled]="cargando || !codigo.trim()">
@@ -93,6 +103,16 @@
         </button>
       </div>
     </form>
+
+    @if (coordinadorSeleccionado; as coord) {
+      <div class="card user-banner">
+        <div class="banner-left">
+          <span class="badge badge-navy">{{ coord.codigo }}</span>
+          <strong>Coordinador de {{ coord.carrera }}: {{ coord.nombreCompleto }}</strong>
+        </div>
+        <span class="badge badge-info">{{ coord.correo }}</span>
+      </div>
+    }
   } @else {
     <div class="card user-banner">
       <div class="banner-left">
@@ -124,6 +144,57 @@
   }
 
   @if (persona && !cargando) {
+    @if (tipo === 'docente' && resumenCarga; as rc) {
+      <section class="card carga-contractual-panel" aria-label="Resumen contractual y carga horaria del docente">
+        <header class="carga-head">
+          <div>
+            <span class="carga-kicker">CONTROL DE CARGA HORARIA DOCENTE · RÉGIMEN CONTRACTUAL UTP</span>
+            <h3>Resumen de Horas Semanales y Recuperación</h3>
+          </div>
+          <span class="badge" [class.badge-navy]="rc.tipoContrato === 'TIEMPO_COMPLETO'" [class.badge-info]="rc.tipoContrato !== 'TIEMPO_COMPLETO'">
+            {{ rc.tipoContratoEtiqueta }}
+          </span>
+        </header>
+
+        <div class="carga-kpis">
+          <div class="carga-kpi">
+            <span class="kpi-lbl">RÉGIMEN CONTRACTUAL</span>
+            <strong class="kpi-val">{{ rc.tipoContrato === 'TIEMPO_COMPLETO' ? 'Tiempo Completo' : 'Tiempo Parcial' }}</strong>
+            <span class="kpi-sub">{{ rc.tipoContrato === 'TIEMPO_COMPLETO' ? 'Rango obligatorio: 33 – 38 hrs' : 'Tope máximo: 28 hrs / sem' }}</span>
+          </div>
+          <div class="carga-kpi">
+            <span class="kpi-lbl">HORAS REGULARES / SEMANA</span>
+            <strong class="kpi-val">{{ rc.horasRegularesSemana }} hrs / sem</strong>
+            <span class="kpi-sub">Suma de horas programadas regulares</span>
+          </div>
+          <div class="carga-kpi kpi-recup">
+            <span class="kpi-lbl">HORAS DE RECUPERACIÓN</span>
+            <strong class="kpi-val">{{ rc.horasRecuperacion }} hrs</strong>
+            <span class="kpi-sub">Clases de recuperación registradas</span>
+          </div>
+          <div class="carga-kpi">
+            <span class="kpi-lbl">CARGA TOTAL Y MARGEN</span>
+            <strong class="kpi-val">{{ rc.cargaTotal }} / {{ rc.horasMaximas }} hrs</strong>
+            <div class="carga-bar">
+              <div class="carga-fill" [class.over]="rc.excedeLimite" [style.width.%]="porcentajeCargaContractual()"></div>
+            </div>
+            <span class="kpi-sub">
+              {{ rc.margenDisponible >= 0 ? 'Margen disponible: ' + rc.margenDisponible + ' hrs' : 'Excede tope en ' + (-rc.margenDisponible) + ' hrs' }}
+            </span>
+          </div>
+        </div>
+
+        @if (rc.fueraDeRango && rc.alertaContrato) {
+          <div class="toast-banner" [class.toast-danger]="rc.excedeLimite" [class.toast-warning]="!rc.excedeLimite">
+            <div>
+              <strong>{{ rc.excedeLimite ? '⚠ Límite contractual excedido' : 'ℹ Aviso de rango contractual' }}</strong>
+              {{ rc.alertaContrato }}
+            </div>
+          </div>
+        }
+      </section>
+    }
+
     <div class="info-cards">
       <article class="card info-card accent-navy">
         <span class="info-label">{{ tipo === 'docente' ? 'DOCENTE TITULAR' : 'ESTUDIANTE' }}</span>
@@ -139,8 +210,8 @@
 
       <article class="card info-card accent-sky">
         <span class="info-label">SALONES ASIGNADOS</span>
-        <strong class="info-value info-salones">{{ salonesResumen }}</strong>
-        <span class="info-sub">{{ salonesAsignados.length }} salón(es)</span>
+        <strong class="info-value">{{ salonesAsignados.length }} salón(es)</strong>
+        <span class="info-sub">{{ salonesResumen }}</span>
       </article>
 
       <article class="card info-card accent-navy">
@@ -149,6 +220,65 @@
         <span class="info-sub">Registradas en el sistema</span>
       </article>
     </div>
+
+    @if (salonesAgrupadosPorSede.length) {
+      <section class="card salones-panel" aria-label="Salones asignados agrupados por sede">
+        <header class="salones-panel-head">
+          <div class="salones-title-row">
+            <h3>SALONES ASIGNADOS</h3>
+            <span class="badge badge-navy">{{ salonesAsignados.length }} salones asignados</span>
+          </div>
+
+          <div class="sede-filter-tabs" role="tablist" aria-label="Filtrar salones por sede">
+            <button type="button" class="sede-tab" [class.active]="filtroSedeSalones === 'TODAS'" (click)="filtroSedeSalones = 'TODAS'">
+              Todos ({{ contarSalonesPorSede('TODAS') }})
+            </button>
+            <button type="button" class="sede-tab" [class.active]="filtroSedeSalones === 'TACNA_ARICA'" (click)="filtroSedeSalones = 'TACNA_ARICA'">
+              Tacna y Arica ({{ contarSalonesPorSede('TACNA_ARICA') }})
+            </button>
+            <button type="button" class="sede-tab" [class.active]="filtroSedeSalones === 'PARRA_1'" (click)="filtroSedeSalones = 'PARRA_1'">
+              Parra 1 ({{ contarSalonesPorSede('PARRA_1') }})
+            </button>
+            <button type="button" class="sede-tab" [class.active]="filtroSedeSalones === 'PARRA_2'" (click)="filtroSedeSalones = 'PARRA_2'">
+              Parra 2 ({{ contarSalonesPorSede('PARRA_2') }})
+            </button>
+            <button type="button" class="sede-tab" [class.active]="filtroSedeSalones === 'VIRTUAL'" (click)="filtroSedeSalones = 'VIRTUAL'">
+              Virtual ({{ contarSalonesPorSede('VIRTUAL') }})
+            </button>
+          </div>
+        </header>
+
+        <div class="salones-grupos">
+          @if (salonesAgrupadosFiltrados.length) {
+            @for (grupo of salonesAgrupadosFiltrados; track grupo.clave) {
+              <div class="sede-grupo">
+                <h4 class="sede-grupo-title">{{ grupo.titulo }} ({{ grupo.salones.length }})</h4>
+                <div class="salones-grid">
+                  @for (s of grupo.salones; track s.codigo) {
+                    <article class="salon-card" [class.is-virtual]="s.esVirtual">
+                      <div class="salon-card-top">
+                        <strong class="salon-code">{{ s.codigo }}</strong>
+                        <div class="salon-badges">
+                          <span class="salon-tag" [class.tag-virtual]="s.esVirtual" [class.tag-fisico]="!s.esVirtual">
+                            {{ s.esVirtual ? 'Virtual' : 'Físico' }}
+                          </span>
+                          <span class="salon-tag" [class.tag-practica]="s.tipoSalon === 'PRACTICA'" [class.tag-teoria]="s.tipoSalon === 'TEORIA'">
+                            {{ s.tipoSalon === 'PRACTICA' ? 'Práctica' : 'Teoría' }}
+                          </span>
+                        </div>
+                      </div>
+                      <span class="salon-loc">{{ s.ubicacionCorta }}</span>
+                    </article>
+                  }
+                </div>
+              </div>
+            }
+          } @else {
+            <p class="salones-empty">No hay salones asignados en esta sede para el usuario consultado.</p>
+          }
+        </div>
+      </section>
+    }
 
     <div id="vistaHorarioPanel" class="vista-horario-panel">
     @if (modoVista() === 'calendario') {
@@ -190,6 +320,9 @@
                       } @else {
                         @for (ev of eventosEnCelda(d.clave, b); track $index) {
                           <div class="cal-event" [class.cal-rec]="ev.tipo === 'recuperacion'">
+                            <span class="badge ev-badge" [class.badge-clase-regular]="ev.tipo === 'regular'" [class.badge-clase-recuperacion]="ev.tipo === 'recuperacion'">
+                              {{ ev.tipo === 'recuperacion' ? 'RECUPERACIÓN · SEM ' + (ev.semanaAcademica || 1) : 'CLASE REGULAR' }}
+                            </span>
                             <strong>{{ ev.curso }}</strong>
                             <span>{{ ev.aula }} · {{ ev.docenteCodigo }}</span>
                             <small>{{ etiquetaAulaCorta(ev.aula) }} · {{ ev.detalle }}</small>
@@ -212,6 +345,18 @@
             <span class="card-sub">{{ horarios.length }} registro(s) encontrado(s)</span>
           </div>
           <div class="page-size-box">
+            <select name="modFil" [(ngModel)]="modalidadFiltro" (ngModelChange)="paginaHorarios = 1" aria-label="Filtrar modalidad">
+              <option value="">Todas las modalidades</option>
+              @for (m of modalidades; track m.clave) {
+                <option [value]="m.clave">{{ m.etiqueta }}</option>
+              }
+            </select>
+            <select name="tipoFil" [(ngModel)]="tipoSalonFiltro" (ngModelChange)="paginaHorarios = 1" aria-label="Filtrar tipo">
+              <option value="">Teoría y Práctica</option>
+              @for (t of tiposSalon; track t.clave) {
+                <option [value]="t.clave">{{ t.etiqueta }}</option>
+              }
+            </select>
             <label for="tamHor">Filas:</label>
             <select id="tamHor" name="tamHor" [ngModel]="tamPaginaHorarios" (ngModelChange)="cambiarTamPaginaHorarios($event)">
               <option [ngValue]="5">5</option>
@@ -224,17 +369,17 @@
           </div>
         </header>
 
-        @if (horarios.length) {
+        @if (horariosFiltrados.length) {
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>CURSO</th>
                   <th>DOCENTE (CÓDIGO)</th>
-                  <th>DÍA</th>
-                  <th>HORA INICIO</th>
-                  <th>HORA FIN</th>
+                  <th>MODALIDAD / TIPO</th>
+                  <th>DÍA Y HORARIO</th>
                   <th>SALÓN / AULA</th>
+                  <th>ALUMNOS / AFORO</th>
                   @if (!soloEstudiante) {
                     <th>ACCIÓN</th>
                   }
@@ -242,23 +387,53 @@
               </thead>
               <tbody>
                 @for (h of horariosPaginados; track $index) {
-                  <tr>
-                    <td class="curso">{{ h.curso }}</td>
+                  <tr class="row-regular">
+                    <td class="curso">
+                      <span class="badge badge-clase-regular">CLASE REGULAR</span>
+                      <div>{{ h.curso }}</div>
+                    </td>
                     <td>
                       <div class="docente-cell">
                         <span class="badge badge-navy">{{ h.docenteCodigo }}</span>
                         <span>{{ nombreDocente(h.docenteCodigo) }}</span>
                       </div>
                     </td>
-                    <td>{{ diaEs(h.dia) }}</td>
-                    <td>{{ hora(h.horaInicio) }}</td>
-                    <td>{{ hora(h.horaFin) }}</td>
                     <td>
                       <div class="aula-stack">
-                        <span class="badge badge-info">{{ h.aula || 'Por asignar' }}</span>
+                        <span class="badge" [class.badge-teoria]="tipoSalonClave(h) === 'TEORIA'" [class.badge-practica]="tipoSalonClave(h) === 'PRACTICA'">
+                          {{ tipoSalonClave(h) === 'PRACTICA' ? 'PRÁCTICA' : 'TEORÍA' }}
+                        </span>
+                        <span class="badge"
+                              [class.badge-info]="modalidadClave(h) === 'PRESENCIAL'"
+                              [class.badge-remoto]="modalidadClave(h) === 'REMOTO'"
+                              [class.badge-semi]="modalidadClave(h) === 'SEMIPRESENCIAL'">
+                          {{ modalidadEtiqueta(h.modalidad) }}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <strong>{{ diaEs(h.dia) }}</strong>
+                      <div class="aula-sede-sub">{{ hora(h.horaInicio) }} – {{ hora(h.horaFin) }}</div>
+                    </td>
+                    <td>
+                      <div class="aula-stack">
+                        @if (esVirtual(h.aula)) {
+                          <span class="badge badge-virtual">🖥 {{ h.aula }} · AULA VIRTUAL</span>
+                        } @else {
+                          <span class="badge badge-fisica">{{ h.aula || 'Por asignar' }} · AULA FÍSICA</span>
+                        }
                         <small class="aula-sede-sub" [class.is-subterranea]="esAulaSubterranea(h.aula)">
                           {{ etiquetaAulaSede(h.aula) }}
                         </small>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="cap-mini">
+                        <strong>{{ h.inscritos ?? 0 }} / {{ h.aforo ?? 40 }} alumnos</strong>
+                        <div class="cap-mini-bar">
+                          <div class="cap-mini-fill" [style.width.%]="porcentajeOcupacion(h)"></div>
+                        </div>
+                        <small class="aula-sede-sub">{{ cuposLibres(h) }} cupos libres</small>
                       </div>
                     </td>
                     @if (!soloEstudiante) {
@@ -315,8 +490,9 @@
               </thead>
               <tbody>
                 @for (r of reprogramacionesPaginadas; track $index) {
-                  <tr>
+                  <tr class="row-recuperacion">
                     <td class="curso">
+                      <span class="badge badge-clase-recuperacion">RECUPERACIÓN · SEM {{ r.semanaAcademica || calcularSemanaDeFecha(r.fecha) }}</span>
                       <div>{{ r.curso }}</div>
                       @if (r.motivo) {
                         <small class="motivo-sub">{{ r.motivo }}</small>

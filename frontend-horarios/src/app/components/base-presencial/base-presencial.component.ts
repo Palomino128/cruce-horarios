@@ -2,12 +2,20 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { catchError, forkJoin, of } from 'rxjs';
 import { HorarioPresencialService } from '../../services/horario-presencial.service';
+import { HorarioService } from '../../services/horario.service';
+import { CoordinadorService, ListaAlumnosClase } from '../../services/coordinador.service';
 import {
   AulaAforo,
+  Coordinador,
   HorarioPresencial,
-  ValidacionAsignacionResponse
-} from '../../models/horario-presencial.model';
-import { etiquetaCortaAula, obtenerInfoAula } from '../../utils/sedes-utp.util';
+  MODALIDADES_CATALOGO,
+  TIPOS_SALON_CATALOGO,
+  ValidacionAsignacionResponse,
+  clasificarTipoSalon,
+  etiquetaModalidad,
+  normalizarModalidad
+} from '../../models';
+import { esAulaVirtual, etiquetaCortaAula, obtenerInfoAula } from '../../utils/sedes-utp.util';
 
 @Component({
   selector: 'app-base-presencial',
@@ -18,13 +26,21 @@ import { etiquetaCortaAula, obtenerInfoAula } from '../../utils/sedes-utp.util';
 })
 export class BasePresencialComponent implements OnInit {
   readonly dias = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo'];
+  readonly modalidades = MODALIDADES_CATALOGO;
+  readonly tiposSalon = TIPOS_SALON_CATALOGO;
 
   registros: HorarioPresencial[] = [];
   aulasCatalogo: AulaAforo[] = [];
+  coordinadores: Coordinador[] = [];
 
   totalRegistros = 0;
   totalAulas = 0;
   totalSobrecupo = 0;
+  totalPresencial = 0;
+  totalRemoto = 0;
+  totalSemipresencial = 0;
+  totalTeoria = 0;
+  totalPractica = 0;
   totalElements = 0;
   totalPages = 1;
   page = 0;
@@ -33,10 +49,18 @@ export class BasePresencialComponent implements OnInit {
   q = '';
   diaFiltro = '';
   claseFiltro = '';
+  carreraFiltro = '';
+  modalidadFiltro = '';
+  tipoSalonFiltro = '';
   soloSobrecupo = false;
 
   cargando = false;
   error = '';
+
+  // Modal de lista de alumnos inscritos en la clase
+  modalAlumnos: ListaAlumnosClase | null = null;
+  cargandoAlumnos = false;
+  errorAlumnos = '';
 
   // Validador interactivo de disponibilidad y capacidad (INSCRITOS <= AFORO)
   valClase = 'A0102';
@@ -49,17 +73,25 @@ export class BasePresencialComponent implements OnInit {
 
   constructor(
     private hpService: HorarioPresencialService,
+    private horarioService: HorarioService,
+    private coordinadorService: CoordinadorService,
     private cdr: ChangeDetectorRef
-  ) {}
+  ) { }
 
   ngOnInit(): void {
+    const sesion = this.horarioService.getSesionActiva();
+    if (sesion?.carrera) {
+      this.carreraFiltro = sesion.carrera;
+    }
     this.cargando = true;
     forkJoin({
-      pagina: this.hpService.listar({ page: 0, size: this.size }).pipe(catchError(() => of(null))),
-      aulas: this.hpService.listarAulas().pipe(catchError(() => of([] as AulaAforo[])))
-    }).subscribe(({ pagina, aulas }) => {
+      pagina: this.hpService.listar({ carrera: this.carreraFiltro, page: 0, size: this.size }).pipe(catchError(() => of(null))),
+      aulas: this.hpService.listarAulas().pipe(catchError(() => of([] as AulaAforo[]))),
+      coordinadores: this.coordinadorService.listarCoordinadores().pipe(catchError(() => of([] as Coordinador[])))
+    }).subscribe(({ pagina, aulas, coordinadores }) => {
       this.cargando = false;
       this.aulasCatalogo = aulas;
+      this.coordinadores = coordinadores;
       if (pagina) {
         this.aplicarPagina(pagina);
       } else {
@@ -67,6 +99,12 @@ export class BasePresencialComponent implements OnInit {
       }
       this.cdr.markForCheck();
     });
+  }
+
+  get coordinadorSeleccionado(): Coordinador | null {
+    if (!this.carreraFiltro) return null;
+    const target = this.carreraFiltro.trim().toLowerCase();
+    return this.coordinadores.find(c => c.carrera.trim().toLowerCase() === target) ?? null;
   }
 
   buscar(resetPage = true): void {
@@ -79,6 +117,9 @@ export class BasePresencialComponent implements OnInit {
       q: this.q,
       dia: this.diaFiltro,
       clase: this.claseFiltro,
+      carrera: this.carreraFiltro,
+      modalidad: this.modalidadFiltro,
+      tipoSalon: this.tipoSalonFiltro,
       soloSobrecupo: this.soloSobrecupo,
       page: this.page,
       size: this.size
@@ -100,8 +141,39 @@ export class BasePresencialComponent implements OnInit {
     this.q = '';
     this.diaFiltro = '';
     this.claseFiltro = '';
+    this.carreraFiltro = '';
+    this.modalidadFiltro = '';
+    this.tipoSalonFiltro = '';
     this.soloSobrecupo = false;
     this.buscar(true);
+  }
+
+  verAlumnosDeClase(h: HorarioPresencial): void {
+    this.cargandoAlumnos = true;
+    this.errorAlumnos = '';
+    this.modalAlumnos = null;
+    const req$ = h.id
+      ? this.coordinadorService.obtenerAlumnosPorHorarioId(h.id)
+      : this.coordinadorService.obtenerAlumnosDeClase(h.codCurso, h.seccion || '');
+
+    req$.subscribe({
+      next: data => {
+        this.cargandoAlumnos = false;
+        this.modalAlumnos = data;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.cargandoAlumnos = false;
+        this.errorAlumnos = `No se pudo cargar la lista de alumnos inscritos para ${h.codCurso} (Sec. ${h.seccion || '—'}).`;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  cerrarModalAlumnos(): void {
+    this.modalAlumnos = null;
+    this.cargandoAlumnos = false;
+    this.errorAlumnos = '';
   }
 
   cambiarPagina(delta: number): void {
@@ -162,6 +234,29 @@ export class BasePresencialComponent implements OnInit {
     return h.inscritos != null && h.aforo != null && h.inscritos > h.aforo;
   }
 
+  cuposLibres(h: HorarioPresencial): number {
+    if (h.aforo == null || h.inscritos == null) return 0;
+    return Math.max(0, h.aforo - h.inscritos);
+  }
+
+  modalidadClave(h: HorarioPresencial): string {
+    return normalizarModalidad(h.modalidad);
+  }
+
+  modalidadEtiqueta(modalidad?: string | null): string {
+    return etiquetaModalidad(modalidad);
+  }
+
+  tipoSalonClave(h: HorarioPresencial): 'TEORIA' | 'PRACTICA' {
+    if (h.tipoSalon === 'PRACTICA') return 'PRACTICA';
+    if (h.tipoSalon === 'TEORIA') return 'TEORIA';
+    return clasificarTipoSalon(h.tipoClase);
+  }
+
+  esVirtual(clase?: string | null): boolean {
+    return esAulaVirtual(clase);
+  }
+
   ubicacionAula(clase?: string | null): string {
     return etiquetaCortaAula(clase);
   }
@@ -182,6 +277,11 @@ export class BasePresencialComponent implements OnInit {
     totalRegistros: number;
     totalSobrecupo: number;
     totalAulas: number;
+    totalPresencial?: number;
+    totalRemoto?: number;
+    totalSemipresencial?: number;
+    totalTeoria?: number;
+    totalPractica?: number;
   }): void {
     this.registros = pagina.content;
     this.totalElements = pagina.totalElements;
@@ -190,5 +290,10 @@ export class BasePresencialComponent implements OnInit {
     this.totalRegistros = pagina.totalRegistros;
     this.totalSobrecupo = pagina.totalSobrecupo;
     this.totalAulas = pagina.totalAulas;
+    this.totalPresencial = pagina.totalPresencial ?? this.totalPresencial;
+    this.totalRemoto = pagina.totalRemoto ?? this.totalRemoto;
+    this.totalSemipresencial = pagina.totalSemipresencial ?? this.totalSemipresencial;
+    this.totalTeoria = pagina.totalTeoria ?? this.totalTeoria;
+    this.totalPractica = pagina.totalPractica ?? this.totalPractica;
   }
 }

@@ -2,7 +2,7 @@ package utp.edu.pe.cruce_horarios.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
-import utp.edu.pe.cruce_horarios.model.Estudiante;
+import utp.edu.pe.cruce_horarios.model.entity.Estudiante;
 
 import java.util.Optional;
 

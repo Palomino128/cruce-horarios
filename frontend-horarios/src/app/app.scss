@@ -2,7 +2,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #eef4fb 0%, #f8fafc 32%, #f1f5f9 100%);
+  background-color: var(--bg-page);
 }
 
 .main-content {
@@ -14,9 +14,9 @@
 }
 
 .institucional-footer {
-  background-color: #0b2545;
-  border-top: 3px solid #0ea5e9;
-  color: #e2e8f0;
+  background-color: var(--bg-surface);
+  border-top: 2px solid var(--utp-red);
+  color: var(--text-secondary);
   font-size: 0.78rem;
   padding: 0.95rem 1.5rem;
 

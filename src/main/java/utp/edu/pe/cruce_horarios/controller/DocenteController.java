@@ -1,7 +1,7 @@
 package utp.edu.pe.cruce_horarios.controller;
 
-import utp.edu.pe.cruce_horarios.model.Docente;
-import utp.edu.pe.cruce_horarios.model.Horario;
+import utp.edu.pe.cruce_horarios.model.entity.Docente;
+import utp.edu.pe.cruce_horarios.model.entity.Horario;
 import utp.edu.pe.cruce_horarios.repository.DocenteRepository;
 import utp.edu.pe.cruce_horarios.repository.HorarioRepository;
 import io.swagger.v3.oas.annotations.Operation;

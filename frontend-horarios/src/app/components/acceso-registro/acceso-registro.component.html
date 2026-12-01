@@ -1,167 +1,60 @@
 <section class="auth-shell">
-  @if (pasoPantalla === 'seleccion') {
-    <div class="selector-panel card">
-      <header class="selector-head">
-        <span class="eyebrow">INICIO DE SESIÓN INSTITUCIONAL UTP</span>
-        <h2>Seleccione su Perfil para Iniciar Sesión</h2>
-        <p>Elija su rol institucional para acceder al Sistema de Verificación y Reprogramación de Horarios.</p>
-      </header>
-
-      <div class="icons-grid">
-        @for (p of perfiles; track p.rol) {
-          <button type="button" class="perfil-card" [class]="'perfil-card ' + p.claseColor" (click)="elegirPerfil(p.rol)">
-            <div class="icono-circulo" aria-hidden="true">
-              @if (p.rol === 'Estudiante') {
-                <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
-                  <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
-                </svg>
-              } @else if (p.rol === 'Docente') {
-                <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                  <line x1="8" y1="21" x2="16" y2="21"></line>
-                  <line x1="12" y1="17" x2="12" y2="21"></line>
-                  <path d="M6 8h6M6 12h4"></path>
-                </svg>
-              } @else {
-                <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <path d="M9 12l2 2 4-4"></path>
-                </svg>
-              }
-            </div>
-            <h3 class="perfil-nombre">{{ p.titulo }}</h3>
-            <p class="perfil-desc">{{ p.subtitulo }}</p>
-            <span class="perfil-cta">Continuar →</span>
-          </button>
-        }
+  <article class="login-card card">
+    <header class="login-head">
+      <div>
+        <span class="eyebrow">UNIVERSIDAD TECNOLÓGICA DEL PERÚ · ACCESO INSTITUCIONAL</span>
+        <h2>Iniciar Sesión</h2>
+        <p class="login-sub">Ingrese su código institucional (Estudiante, Docente o Coordinador) y contraseña.</p>
       </div>
-    </div>
-  } @else {
-    <article class="login-card card">
-      <header class="login-head">
-        <div class="head-left">
-          <span class="eyebrow">INICIO DE SESIÓN INSTITUCIONAL</span>
-          <h2>Iniciar Sesión — {{ perfilActivo.titulo }}</h2>
-        </div>
-        <div class="head-right">
-          <span class="badge badge-navy">{{ perfilActivo.titulo }}</span>
-          <button type="button" class="btn-switch" (click)="volverASeleccion()">Cambiar perfil</button>
-        </div>
-      </header>
+    </header>
 
-      <form class="login-form" (ngSubmit)="iniciarSesion()">
-        @if (cargandoCatalogo) {
-          <div class="loading-state">
-            <span class="spinner"></span>
-            <span>Cargando directorio institucional…</span>
-          </div>
-        }
+    <form class="login-form" (ngSubmit)="iniciarSesion()">
+      <div class="field">
+        <label for="loginCodigo">Código</label>
+        <input
+          id="loginCodigo"
+          name="codigo"
+          type="text"
+          autocomplete="username"
+          required
+          [(ngModel)]="codigo"
+          (ngModelChange)="error = ''"
+          placeholder="Ej. U23231304, DOC-101 o COORD-01" />
+      </div>
 
-        <div class="field search-box">
-          <label for="busquedaCuenta">Buscar Cuenta por Código o Nombre</label>
+      <div class="field">
+        <label for="loginPassword">Contraseña</label>
+        <div class="password-wrap">
           <input
-            id="busquedaCuenta"
-            name="busquedaCuenta"
-            type="text"
-            autocomplete="off"
-            [ngModel]="busquedaCuenta"
-            (ngModelChange)="onBuscarChange($event)"
-            (focus)="mostrarSugerencias = true"
-            placeholder="Escriba código o apellido para filtrar…" />
-
-          @if (mostrarSugerencias && sugerenciasFiltradas.length > 0) {
-            <div class="suggestions-panel" role="listbox">
-              @for (c of sugerenciasFiltradas; track c.codigo) {
-                <button type="button" class="suggestion-item" (click)="seleccionarCuenta(c)">
-                  <span class="badge badge-info">{{ c.codigo }}</span>
-                  <span class="sug-name">{{ c.nombres }} {{ c.apellidos }}</span>
-                </button>
-              }
-              <div class="suggestions-foot">
-                <span>Mostrando hasta {{ sugerenciasFiltradas.length }} coincidencia(s) — escriba para refinar</span>
-                <button type="button" class="close-sug" (click)="mostrarSugerencias = false">Cerrar</button>
-              </div>
-            </div>
-          }
-        </div>
-
-        <div class="field">
-          <label for="loginCodigo">Código Institucional Seleccionado</label>
-          <input
-            id="loginCodigo"
-            name="codigo"
-            type="text"
-            autocomplete="username"
-            [(ngModel)]="codigo"
+            id="loginPassword"
+            name="password"
+            [type]="mostrarPassword ? 'text' : 'password'"
+            autocomplete="current-password"
+            required
+            [(ngModel)]="password"
             (ngModelChange)="error = ''"
-            [placeholder]="placeholderCodigo" />
+            placeholder="Ingrese su contraseña" />
+          <button type="button" class="btn-toggle" (click)="togglePassword()">
+            {{ mostrarPassword ? 'Ocultar' : 'Mostrar' }}
+          </button>
         </div>
+      </div>
 
-        @if (perfilActivo.ejemplos.length) {
-          <div class="chips-row">
-            <span class="chips-label">Acceso rápido:</span>
-            @for (ej of perfilActivo.ejemplos; track ej) {
-              <button type="button" class="chip" [class.active]="codigo.toUpperCase() === ej" (click)="usarEjemplo(ej)">
-                {{ ej }}
-              </button>
-            }
-          </div>
-        }
-
-        <div class="field">
-          <label for="loginPassword">Contraseña Institucional</label>
-          <div class="password-wrap">
-            <input
-              id="loginPassword"
-              name="password"
-              [type]="mostrarPassword ? 'text' : 'password'"
-              autocomplete="current-password"
-              [(ngModel)]="password"
-              (ngModelChange)="error = ''"
-              placeholder="Ingrese su contraseña institucional" />
-            <button type="button" class="btn-toggle" (click)="togglePassword()">
-              {{ mostrarPassword ? 'Ocultar' : 'Mostrar' }}
-            </button>
-          </div>
-          <small class="hint-pass">Validación de credenciales verificada contra el servidor académico UTP.</small>
-        </div>
-
-        @if (rolSeleccionado === 'Estudiante') {
-          <div class="toast-banner">
-            <div>
-              <strong>Perfil Estudiante (Solo Consulta)</strong>
-              Visualizarás únicamente tus cursos matriculados, tus salones asignados y tus clases de recuperación.
-            </div>
-          </div>
-        } @else if (rolSeleccionado === 'Docente') {
-          <div class="toast-banner">
-            <div>
-              <strong>Perfil Docente</strong>
-              Podrás consultar tus horarios, ver el porcentaje de posibilidad de asistencia de tus estudiantes matriculados y elegir la fecha y hora para recuperar tu clase.
-            </div>
-          </div>
-        }
-
-        @if (error) {
-          <div class="toast-banner toast-danger" role="alert">
-            <div>
-              <strong>Error de autenticación</strong>
-              {{ error }}
-            </div>
-          </div>
-        }
-
-        <div class="step-footer">
-          <button type="button" class="btn btn-secondary" (click)="volverASeleccion()">← Regresar</button>
-          <div class="step-footer-right">
-            <button type="button" class="btn btn-secondary" (click)="limpiarFormulario()">Limpiar</button>
-            <button type="submit" class="btn btn-primary" [disabled]="!formularioValido">
-              {{ cargando ? 'Verificando…' : 'Iniciar Sesión y Continuar →' }}
-            </button>
+      @if (error) {
+        <div class="toast-banner toast-danger" role="alert">
+          <div>
+            <strong>Error de autenticación</strong>
+            {{ error }}
           </div>
         </div>
-      </form>
-    </article>
-  }
+      }
+
+      <div class="login-actions">
+        <button type="button" class="btn btn-secondary" (click)="limpiarFormulario()">Limpiar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="!formularioValido">
+          {{ cargando ? 'Ingresando…' : 'Iniciar Sesión' }}
+        </button>
+      </div>
+    </form>
+  </article>
 </section>

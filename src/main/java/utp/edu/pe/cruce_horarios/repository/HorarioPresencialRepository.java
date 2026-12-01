@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import utp.edu.pe.cruce_horarios.model.HorarioPresencial;
+import utp.edu.pe.cruce_horarios.model.entity.HorarioPresencial;
 
 import java.util.List;
 
@@ -21,6 +21,9 @@ public interface HorarioPresencialRepository extends JpaRepository<HorarioPresen
     List<HorarioPresencial> findByClaseIgnoreCaseAndDiaClaseIgnoreCase(String clase, String diaClase);
     List<HorarioPresencial> findTop10ByOrderByIdAsc();
 
+    long countByModalidadIgnoreCase(String modalidad);
+    long countByTipoSalonIgnoreCase(String tipoSalon);
+
     @Query("SELECT COUNT(h) FROM HorarioPresencial h WHERE h.inscritos IS NOT NULL AND h.aforo IS NOT NULL AND h.inscritos > h.aforo")
     long countSobrecupo();
 
@@ -30,6 +33,9 @@ public interface HorarioPresencialRepository extends JpaRepository<HorarioPresen
     @Query("SELECT MAX(h.aforo) FROM HorarioPresencial h WHERE UPPER(h.clase) = UPPER(:clase) AND h.aforo IS NOT NULL")
     Integer obtenerAforoMaximoDeAula(@Param("clase") String clase);
 
+    @Query("SELECT DISTINCT UPPER(h.tipoSalon) FROM HorarioPresencial h WHERE UPPER(h.clase) = UPPER(:clase) AND h.tipoSalon IS NOT NULL AND h.tipoSalon <> ''")
+    List<String> obtenerTiposDeSalonPorAula(@Param("clase") String clase);
+
     @Query("""
             SELECT h FROM HorarioPresencial h
              WHERE (:q IS NULL OR :q = ''
@@ -37,9 +43,14 @@ public interface HorarioPresencialRepository extends JpaRepository<HorarioPresen
                     OR LOWER(COALESCE(h.curso, '')) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(h.clase, '')) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(h.carrera, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(COALESCE(h.codDocente, '')) LIKE LOWER(CONCAT('%', :q, '%'))
+                    OR LOWER(COALESCE(h.nomDocente, '')) LIKE LOWER(CONCAT('%', :q, '%'))
                     OR LOWER(COALESCE(h.seccion, '')) LIKE LOWER(CONCAT('%', :q, '%')))
                AND (:dia IS NULL OR :dia = '' OR LOWER(COALESCE(h.diaClase, '')) = LOWER(:dia))
                AND (:clase IS NULL OR :clase = '' OR UPPER(COALESCE(h.clase, '')) = UPPER(:clase))
+               AND (:carrera IS NULL OR :carrera = '' OR LOWER(COALESCE(h.carrera, '')) = LOWER(:carrera))
+               AND (:modalidad IS NULL OR :modalidad = '' OR UPPER(COALESCE(h.modalidad, '')) = UPPER(:modalidad))
+               AND (:tipoSalon IS NULL OR :tipoSalon = '' OR UPPER(COALESCE(h.tipoSalon, '')) = UPPER(:tipoSalon))
                AND (:soloSobrecupo = false OR (h.inscritos IS NOT NULL AND h.aforo IS NOT NULL AND h.inscritos > h.aforo))
              ORDER BY h.id ASC
             """)
@@ -47,6 +58,9 @@ public interface HorarioPresencialRepository extends JpaRepository<HorarioPresen
             @Param("q") String q,
             @Param("dia") String dia,
             @Param("clase") String clase,
+            @Param("carrera") String carrera,
+            @Param("modalidad") String modalidad,
+            @Param("tipoSalon") String tipoSalon,
             @Param("soloSobrecupo") boolean soloSobrecupo,
             Pageable pageable);
 }

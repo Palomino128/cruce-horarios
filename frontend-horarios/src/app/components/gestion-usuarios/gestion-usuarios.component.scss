@@ -1,9 +1,11 @@
-$navy: #0b2545;
-$navy-mid: #13315c;
-$sky: #0284c7;
-$sky-soft: #e0f2fe;
-$border: #dbe4f0;
-$muted: #475569;
+$red: #C8102E;
+$red-hover: #A50D26;
+$red-soft: #FFF5F6;
+$black: #111111;
+$secondary: #4B5563;
+$border: #E5E7EB;
+$subtle: #F3F4F6;
+$white: #FFFFFF;
 
 .gestion-wrapper {
   display: flex;
@@ -23,14 +25,14 @@ $muted: #475569;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
-    color: $sky;
+    color: $red;
     margin-bottom: 0.2rem;
   }
 
   h2 {
     font-size: 1.45rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 
   .header-actions {
@@ -65,18 +67,18 @@ $muted: #475569;
   gap: 0.75rem;
   flex-wrap: wrap;
   padding-bottom: 0.75rem;
-  border-bottom: 1px solid $border;
+  border-bottom: 2px solid $red;
 
   h3 {
     font-size: 1.05rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 
   .sub-head {
     display: block;
     font-size: 0.78rem;
-    color: $muted;
+    color: $secondary;
   }
 }
 
@@ -90,28 +92,28 @@ $muted: #475569;
   padding: 0.95rem 1.1rem;
   border-radius: 10px;
   border: 1px solid $border;
-  background: #f8fafc;
-  border-left: 5px solid $sky;
+  background: $white;
+  border-left: 4px solid $red;
 
   &.kpi-approved {
-    border-left-color: #15803d;
+    border-left-color: #065F46;
   }
 
   &.kpi-rejected {
-    border-left-color: #b91c1c;
+    border-left-color: #991B1B;
   }
 
   .kpi-lbl {
     display: block;
     font-size: 0.72rem;
     font-weight: 800;
-    color: $muted;
+    color: $secondary;
   }
 
   .kpi-val {
     font-size: 1.45rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 }
 
@@ -123,17 +125,22 @@ $muted: #475569;
   .st-tab {
     padding: 0.36rem 0.8rem;
     border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: $navy;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    color: $black;
     font-size: 0.78rem;
     font-weight: 700;
     cursor: pointer;
 
+    &:hover {
+      border-color: $red;
+      color: $red;
+    }
+
     &.active {
-      background: $navy;
-      border-color: $navy;
-      color: #ffffff;
+      background: $red;
+      border-color: $red;
+      color: $white;
     }
   }
 }
@@ -144,12 +151,12 @@ $muted: #475569;
 
 .sug-list {
   margin-top: 0.25rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #D1D5DB;
   border-radius: 9px;
-  background: #ffffff;
+  background: $white;
   max-height: 200px;
   overflow-y: auto;
-  box-shadow: 0 8px 20px rgba(11, 37, 69, 0.12);
+  box-shadow: 0 8px 20px rgba(17, 17, 17, 0.09);
 
   .sug-btn {
     width: 100%;
@@ -158,15 +165,15 @@ $muted: #475569;
     gap: 0.55rem;
     padding: 0.46rem 0.75rem;
     border: none;
-    border-bottom: 1px solid #f1f5f9;
-    background: #ffffff;
+    border-bottom: 1px solid $subtle;
+    background: $white;
     text-align: left;
     font-size: 0.8rem;
-    color: $navy;
+    color: $black;
     cursor: pointer;
 
     &:hover {
-      background: $sky-soft;
+      background: $red-soft;
     }
   }
 
@@ -174,14 +181,14 @@ $muted: #475569;
     display: flex;
     justify-content: space-between;
     padding: 0.4rem 0.75rem;
-    background: #f8fafc;
+    background: #F9FAFB;
     font-size: 0.73rem;
-    color: $muted;
+    color: $secondary;
 
     button {
       border: none;
       background: transparent;
-      color: $sky;
+      color: $red;
       font-weight: 700;
       cursor: pointer;
     }
@@ -197,7 +204,9 @@ $muted: #475569;
   .obs-input {
     padding: 0.34rem 0.55rem;
     border-radius: 6px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    color: $black;
     font-size: 0.76rem;
   }
 
@@ -213,19 +222,19 @@ $muted: #475569;
   display: block;
   font-size: 0.73rem;
   font-weight: 500;
-  color: $muted;
+  color: $secondary;
 }
 
 .rej-text {
   font-size: 0.78rem;
   font-weight: 700;
-  color: #b91c1c;
+  color: #991B1B;
 }
 
 .feedback-err {
-  background: #fee2e2;
-  border-left-color: #b91c1c;
-  color: #991b1b;
+  background: #FEF2F2;
+  border-left-color: #991B1B;
+  color: #991B1B;
 }
 
 .form-stack {
@@ -236,7 +245,7 @@ $muted: #475569;
   h4 {
     font-size: 0.92rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 }
 
@@ -266,7 +275,7 @@ $muted: #475569;
   label {
     font-size: 0.78rem;
     font-weight: 700;
-    color: $navy;
+    color: $black;
   }
 
   input,
@@ -274,27 +283,28 @@ $muted: #475569;
     width: 100%;
     padding: 0.54rem 0.75rem;
     border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    color: $black;
     font-size: 0.86rem;
 
     &:focus {
       outline: none;
-      border-color: $sky;
-      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+      border-color: $red;
+      box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.12);
     }
   }
 }
 
 .field-err {
   font-size: 0.76rem;
-  color: #b91c1c;
+  color: #991B1B;
   font-weight: 600;
 }
 
 .hint-sede {
   font-size: 0.74rem;
-  color: $sky;
+  color: $red;
   font-weight: 700;
 }
 
@@ -306,11 +316,11 @@ $muted: #475569;
 
   .sede-sub {
     font-size: 0.7rem;
-    color: $muted;
+    color: $secondary;
     font-weight: 600;
 
     &.is-sub {
-      color: #0369a1;
+      color: $red;
       font-weight: 700;
     }
   }
@@ -319,17 +329,17 @@ $muted: #475569;
 .feedback {
   padding: 0.6rem 0.85rem;
   border-radius: 8px;
-  background: $sky-soft;
-  color: $navy;
+  background: $red-soft;
+  color: $black;
   font-size: 0.82rem;
   font-weight: 600;
-  border-left: 3px solid $sky;
+  border-left: 3px solid $red;
 }
 
 .auto-card {
   padding: 0.95rem 1.05rem;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #F9FAFB;
   border: 1px solid $border;
   display: flex;
   flex-direction: column;
@@ -346,12 +356,12 @@ $muted: #475569;
     display: block;
     font-size: 0.7rem;
     font-weight: 800;
-    color: $sky;
+    color: $red;
   }
 
   h4 {
     font-size: 0.95rem;
-    color: $navy;
+    color: $black;
   }
 
   .auto-list {
@@ -367,9 +377,9 @@ $muted: #475569;
     gap: 0.5rem;
     flex-wrap: wrap;
     padding: 0.38rem 0.6rem;
-    background: #ffffff;
+    background: $white;
     border-radius: 6px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid $border;
   }
 }
 
@@ -390,19 +400,21 @@ $muted: #475569;
     gap: 0.65rem;
     flex-wrap: wrap;
     padding: 0.7rem 0.9rem;
-    background: #f8fafc;
+    background: #F9FAFB;
     border-bottom: 1px solid $border;
 
     h4 {
       font-size: 0.86rem;
       font-weight: 800;
-      color: $navy;
+      color: $black;
     }
 
     input {
       padding: 0.36rem 0.65rem;
       border-radius: 7px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #D1D5DB;
+      background: $white;
+      color: $black;
       font-size: 0.8rem;
       min-width: 170px;
     }
@@ -420,8 +432,8 @@ table {
   font-size: 0.83rem;
 
   thead th {
-    background: #f1f5f9;
-    color: $navy;
+    background: $subtle;
+    color: $black;
     font-size: 0.74rem;
     font-weight: 800;
     text-align: left;
@@ -432,17 +444,18 @@ table {
 
   tbody td {
     padding: 0.62rem 0.85rem;
-    border-bottom: 1px solid #edf2f7;
+    border-bottom: 1px solid $border;
     vertical-align: middle;
+    color: $black;
   }
 
   tbody tr:hover {
-    background: #f0f9ff;
+    background: $red-soft;
   }
 
   .bold-cell {
     font-weight: 700;
-    color: $navy;
+    color: $black;
   }
 }
 
@@ -454,12 +467,12 @@ table {
 .ok-text {
   font-size: 0.78rem;
   font-weight: 700;
-  color: #15803d;
+  color: #065F46;
 }
 
 .empty-msg {
   text-align: center;
-  color: $muted;
+  color: $secondary;
   padding: 1.25rem;
   font-size: 0.88rem;
 }

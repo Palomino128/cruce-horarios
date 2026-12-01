@@ -1,10 +1,11 @@
-$navy: #0b2545;
-$navy-mid: #13315c;
-$sky: #0284c7;
-$sky-bright: #0ea5e9;
-$sky-soft: #e0f2fe;
-$border: #dbe4f0;
-$muted: #475569;
+$red: #C8102E;
+$red-hover: #A50D26;
+$red-soft: #FFF5F6;
+$black: #111111;
+$secondary: #4B5563;
+$border: #E5E7EB;
+$subtle: #F3F4F6;
+$white: #FFFFFF;
 
 .consulta {
   display: flex;
@@ -26,20 +27,20 @@ $muted: #475569;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
-    color: $sky;
+    color: $red;
     margin-bottom: 0.25rem;
   }
 
   h2 {
     font-size: 1.48rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
     margin-bottom: 0.25rem;
   }
 
   p {
     font-size: 0.9rem;
-    color: $muted;
+    color: $secondary;
   }
 }
 
@@ -47,32 +48,32 @@ $muted: #475569;
   position: relative;
   z-index: 5;
   display: inline-flex;
-  background: #ffffff;
+  background: $white;
   border: 1px solid $border;
   border-radius: 10px;
   padding: 0.25rem;
   gap: 0.25rem;
-  box-shadow: 0 2px 8px rgba(11, 37, 69, 0.06);
+  box-shadow: 0 2px 8px rgba(17, 17, 17, 0.05);
 
   .toggle-btn {
     padding: 0.44rem 0.9rem;
     border-radius: 7px;
     border: none;
     background: transparent;
-    color: $muted;
+    color: $secondary;
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease;
 
     &:hover:not(.active) {
-      background: $sky-soft;
-      color: $navy;
+      background: $red-soft;
+      color: $red;
     }
 
     &.active {
-      background: $navy;
-      color: #ffffff;
+      background: $red;
+      color: $white;
     }
   }
 }
@@ -94,18 +95,19 @@ $muted: #475569;
 .btn-switch-view {
   padding: 0.34rem 0.78rem;
   border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  border: 1px solid $black;
+  background: $white;
+  color: $black;
   font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 
   &:hover {
-    background: $sky-bright;
-    border-color: $sky-bright;
+    background: $red;
+    border-color: $red;
+    color: $white;
   }
 }
 
@@ -120,10 +122,10 @@ $muted: #475569;
   right: 0;
   z-index: 30;
   margin-top: 0.25rem;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: $white;
+  border: 1px solid #D1D5DB;
   border-radius: 10px;
-  box-shadow: 0 12px 26px rgba(11, 37, 69, 0.14);
+  box-shadow: 0 12px 26px rgba(17, 17, 17, 0.1);
   max-height: 240px;
   overflow-y: auto;
 
@@ -134,16 +136,16 @@ $muted: #475569;
     gap: 0.6rem;
     padding: 0.5rem 0.8rem;
     border: none;
-    border-bottom: 1px solid #f1f5f9;
-    background: #ffffff;
+    border-bottom: 1px solid $subtle;
+    background: $white;
     text-align: left;
     font-size: 0.83rem;
-    color: $navy;
+    color: $black;
     font-weight: 600;
     cursor: pointer;
 
     &:hover {
-      background: $sky-soft;
+      background: $red-soft;
     }
   }
 
@@ -152,14 +154,14 @@ $muted: #475569;
     justify-content: space-between;
     align-items: center;
     padding: 0.45rem 0.8rem;
-    background: #f8fafc;
+    background: #F9FAFB;
     font-size: 0.74rem;
-    color: $muted;
+    color: $secondary;
 
     button {
       border: none;
       background: transparent;
-      color: $sky;
+      color: $red;
       font-weight: 700;
       cursor: pointer;
     }
@@ -170,8 +172,9 @@ $muted: #475569;
   overflow: hidden;
 
   .card-head {
-    background: linear-gradient(90deg, $navy 0%, #0369a1 100%);
-    color: #ffffff;
+    background: $white;
+    color: $black;
+    border-bottom: 2px solid $red;
     padding: 0.95rem 1.3rem;
     display: flex;
     align-items: center;
@@ -181,12 +184,13 @@ $muted: #475569;
 
     h3 {
       font-size: 1rem;
-      font-weight: 700;
+      font-weight: 800;
+      color: $black;
     }
 
     .card-sub {
       font-size: 0.78rem;
-      color: #bae6fd;
+      color: $secondary;
     }
   }
 
@@ -194,6 +198,7 @@ $muted: #475569;
     display: flex;
     gap: 1rem;
     font-size: 0.78rem;
+    color: $secondary;
 
     .dot {
       display: inline-block;
@@ -203,11 +208,13 @@ $muted: #475569;
       margin-right: 0.35rem;
 
       &.reg {
-        background: #ffffff;
+        background: $subtle;
+        border: 1px solid $black;
       }
 
       &.rec {
-        background: #38bdf8;
+        background: $red-soft;
+        border: 1px solid $red;
       }
     }
   }
@@ -219,8 +226,8 @@ $muted: #475569;
   font-size: 0.78rem;
 
   thead th {
-    background: #f1f5f9;
-    color: $navy;
+    background: $subtle;
+    color: $black;
     font-weight: 800;
     text-align: center;
     padding: 0.65rem 0.45rem;
@@ -228,14 +235,14 @@ $muted: #475569;
   }
 
   tbody td {
-    border: 1px solid #e2e8f0;
+    border: 1px solid $border;
     padding: 0.4rem;
     vertical-align: top;
     min-width: 118px;
     height: 54px;
 
     &.celda-cerrada {
-      background: #f1f5f9;
+      background: $subtle;
       text-align: center;
       vertical-align: middle;
     }
@@ -244,12 +251,12 @@ $muted: #475569;
   .closed-lbl {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #94a3b8;
+    color: #9CA3AF;
   }
 
   .bloque-col {
-    background: #f8fafc;
-    color: $navy;
+    background: #F9FAFB;
+    color: $black;
     font-weight: 800;
     text-align: center;
     white-space: nowrap;
@@ -258,32 +265,47 @@ $muted: #475569;
 }
 
 .cal-event {
-  padding: 0.38rem 0.5rem;
+  padding: 0.42rem 0.52rem;
   border-radius: 7px;
-  background: $navy;
-  color: #ffffff;
-  margin-bottom: 0.3rem;
+  background: $white;
+  border: 1px solid $border;
+  border-left: 4px solid $black;
+  color: $black;
+  margin-bottom: 0.35rem;
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.14rem;
+
+  .ev-badge {
+    align-self: flex-start;
+    font-size: 0.62rem;
+    padding: 0.08rem 0.42rem;
+  }
 
   strong {
     font-size: 0.74rem;
     line-height: 1.2;
+    color: $black;
   }
 
   span,
   small {
     font-size: 0.68rem;
-    color: #bae6fd;
+    color: $secondary;
   }
 
   &.cal-rec {
-    background: $sky;
+    background: $red-soft;
+    border-color: #FECACA;
+    border-left: 4px dashed $red;
+
+    strong {
+      color: $red;
+    }
 
     span,
     small {
-      color: #f0f9ff;
+      color: $black;
     }
   }
 }
@@ -292,7 +314,7 @@ $muted: #475569;
   display: block;
   font-size: 0.74rem;
   font-weight: 500;
-  color: $muted;
+  color: $secondary;
 }
 
 .search-card {
@@ -316,22 +338,22 @@ $muted: #475569;
     label {
       font-size: 0.8rem;
       font-weight: 700;
-      color: $navy;
+      color: $black;
     }
 
     input,
     select {
       padding: 0.58rem 0.85rem;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #D1D5DB;
       font-size: 0.9rem;
-      background: #ffffff;
-      color: #0f172a;
+      background: $white;
+      color: $black;
 
       &:focus {
         outline: none;
-        border-color: $sky;
-        box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+        border-color: $red;
+        box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.12);
       }
     }
   }
@@ -350,7 +372,7 @@ $muted: #475569;
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  border-left: 5px solid $sky;
+  border-left: 4px solid $red;
 
   .banner-left {
     display: flex;
@@ -359,7 +381,7 @@ $muted: #475569;
     flex-wrap: wrap;
 
     strong {
-      color: $navy;
+      color: $black;
       font-size: 0.96rem;
     }
   }
@@ -376,23 +398,23 @@ $muted: #475569;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  border-top: 4px solid $navy;
+  border-top: 3px solid $red;
 
   &.accent-sky {
-    border-top-color: $sky;
+    border-top-color: $black;
   }
 
   .info-label {
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.06em;
-    color: $muted;
+    color: $secondary;
   }
 
   .info-value {
     font-size: 1.28rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
     line-height: 1.25;
 
     &.info-salones {
@@ -402,7 +424,7 @@ $muted: #475569;
 
   .info-sub {
     font-size: 0.78rem;
-    color: $muted;
+    color: $secondary;
   }
 }
 
@@ -410,8 +432,9 @@ $muted: #475569;
   overflow: hidden;
 
   .card-head {
-    background: $navy;
-    color: #ffffff;
+    background: $white;
+    color: $black;
+    border-bottom: 2px solid $red;
     padding: 0.95rem 1.3rem;
     display: flex;
     align-items: center;
@@ -420,17 +443,19 @@ $muted: #475569;
     flex-wrap: wrap;
 
     &.head-sky {
-      background: linear-gradient(90deg, $navy 0%, #0369a1 100%);
+      background: #F9FAFB;
+      border-bottom: 2px solid $red;
     }
 
     h3 {
       font-size: 1rem;
-      font-weight: 700;
+      font-weight: 800;
+      color: $black;
     }
 
     .card-sub {
       font-size: 0.78rem;
-      color: #bae6fd;
+      color: $secondary;
     }
 
     .page-size-box {
@@ -438,17 +463,19 @@ $muted: #475569;
       align-items: center;
       gap: 0.45rem;
       font-size: 0.8rem;
+      color: $black;
+      flex-wrap: wrap;
 
       select {
-        padding: 0.25rem 0.5rem;
+        padding: 0.28rem 0.55rem;
         border-radius: 6px;
-        border: 1px solid rgba(255, 255, 255, 0.35);
-        background: rgba(255, 255, 255, 0.14);
-        color: #ffffff;
-        font-weight: 700;
+        border: 1px solid #D1D5DB;
+        background: $white;
+        color: $black;
+        font-weight: 600;
 
         option {
-          color: $navy;
+          color: $black;
         }
       }
     }
@@ -466,8 +493,8 @@ table {
   font-size: 0.86rem;
 
   thead th {
-    background: #f8fafc;
-    color: $navy;
+    background: $subtle;
+    color: $black;
     font-size: 0.74rem;
     font-weight: 800;
     letter-spacing: 0.04em;
@@ -479,17 +506,18 @@ table {
 
   tbody td {
     padding: 0.8rem 1rem;
-    border-bottom: 1px solid #edf2f7;
+    border-bottom: 1px solid $border;
     vertical-align: middle;
+    color: $black;
   }
 
   tbody tr:hover {
-    background: #f0f9ff;
+    background: $red-soft;
   }
 
   .curso {
     font-weight: 700;
-    color: $navy;
+    color: $black;
   }
 }
 
@@ -509,10 +537,10 @@ table {
   .aula-sede-sub {
     font-size: 0.72rem;
     font-weight: 600;
-    color: $muted;
+    color: $secondary;
 
     &.is-subterranea {
-      color: #0369a1;
+      color: $red;
       font-weight: 700;
     }
   }
@@ -521,9 +549,9 @@ table {
 .btn-row-action {
   padding: 0.38rem 0.82rem;
   border-radius: 7px;
-  border: 1px solid $sky;
-  background: $sky-soft;
-  color: $navy;
+  border: 1px solid $red;
+  background: $white;
+  color: $red;
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
@@ -531,18 +559,355 @@ table {
   transition: all 0.15s;
 
   &:hover {
-    background: $sky;
-    color: #ffffff;
+    background: $red;
+    color: $white;
   }
 }
 
 .empty {
   padding: 1.5rem;
   text-align: center;
-  color: $muted;
+  color: $secondary;
   font-size: 0.88rem;
 }
 
 .nav-footer-card {
   padding: 1rem 1.35rem;
+}
+
+.badge-teoria {
+  background: $subtle;
+  color: $black;
+  border: 1px solid $black;
+}
+
+.badge-practica {
+  background: #FFF1F2;
+  color: $red;
+  border: 1px solid $red;
+}
+
+.badge-remoto {
+  background: $white;
+  color: $secondary;
+  border: 1px solid #9CA3AF;
+}
+
+.badge-semi {
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+.cap-mini {
+  min-width: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+
+  strong {
+    font-size: 0.78rem;
+    color: $black;
+  }
+
+  .cap-mini-bar {
+    height: 6px;
+    border-radius: 999px;
+    background: $border;
+    overflow: hidden;
+  }
+
+  .cap-mini-fill {
+    height: 100%;
+    background: $red;
+  }
+}
+
+/* Panel organizado de SALONES ASIGNADOS en modo claro UTP */
+.salones-panel {
+  background: $white;
+  border: 1px solid $border;
+  overflow: hidden;
+}
+
+.salones-panel-head {
+  background: #F8F9FA;
+  border-left: 4px solid $red;
+  border-bottom: 1px solid $border;
+  padding: 0.95rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+
+  .salones-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+
+    h3 {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: $black;
+      letter-spacing: 0.03em;
+    }
+  }
+}
+
+.sede-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+
+  .sede-tab {
+    padding: 0.32rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    color: $black;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover:not(.active) {
+      border-color: $red;
+      color: $red;
+      background: $red-soft;
+    }
+
+    &.active {
+      background: $red;
+      border-color: $red;
+      color: $white;
+    }
+  }
+}
+
+.salones-grupos {
+  padding: 1rem 1.25rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.sede-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+
+  .sede-grupo-title {
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: $secondary;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid $border;
+  }
+}
+
+.salones-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.salon-card {
+  background: $white;
+  border: 1px solid $border;
+  border-left: 3px solid $red;
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: box-shadow 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    background: $red-soft;
+    box-shadow: 0 2px 8px rgba(17, 17, 17, 0.06);
+  }
+
+  &.is-virtual {
+    border-left-color: $black;
+  }
+
+  .salon-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .salon-code {
+    font-size: 14px;
+    font-weight: 800;
+    color: $black;
+    white-space: nowrap;
+  }
+
+  .salon-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .salon-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+    line-height: 1.4;
+
+    &.tag-fisico {
+      background: $subtle;
+      color: $black;
+      border: 1px solid #D1D5DB;
+    }
+
+    &.tag-virtual {
+      background: $red-soft;
+      color: $red;
+      border: 1px solid #F5C2C7;
+    }
+
+    &.tag-teoria {
+      background: $white;
+      color: $black;
+      border: 1px solid $black;
+    }
+
+    &.tag-practica {
+      background: #FFF1F2;
+      color: $red;
+      border: 1px solid $red;
+    }
+  }
+
+  .salon-loc {
+    font-size: 12px;
+    color: $secondary;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.salones-empty {
+  font-size: 0.84rem;
+  color: $secondary;
+  text-align: center;
+  padding: 0.75rem 0;
+}
+
+/* Panel KPIs de Carga Horaria Contractual */
+.carga-contractual-panel {
+  overflow: hidden;
+  border-left: 4px solid $red;
+
+  .carga-head {
+    background: #F8F9FA;
+    border-bottom: 1px solid $border;
+    padding: 0.85rem 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+
+    .carga-kicker {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      color: $red;
+    }
+
+    h3 {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: $black;
+    }
+  }
+
+  .carga-kpis {
+    padding: 1rem 1.25rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.85rem;
+  }
+
+  .carga-kpi {
+    background: $white;
+    border: 1px solid $border;
+    border-left: 3px solid $black;
+    border-radius: 8px;
+    padding: 0.75rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+
+    &.kpi-recup {
+      background: $red-soft;
+      border-left: 3px dashed $red;
+    }
+
+    .kpi-lbl {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: $secondary;
+    }
+
+    .kpi-val {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: $black;
+    }
+
+    .kpi-sub {
+      font-size: 0.74rem;
+      color: $secondary;
+    }
+  }
+
+  .carga-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: $border;
+    overflow: hidden;
+    margin: 2px 0;
+  }
+
+  .carga-fill {
+    height: 100%;
+    background: #065F46;
+
+    &.over {
+      background: $red;
+    }
+  }
+
+  .toast-banner {
+    margin: 0 1.25rem 1rem;
+  }
+}
+
+tr.row-regular td:first-child {
+  border-left: 4px solid $black;
+  background: $white;
+}
+
+tr.row-recuperacion {
+  background: $red-soft;
+
+  td:first-child {
+    border-left: 4px dashed $red;
+  }
 }

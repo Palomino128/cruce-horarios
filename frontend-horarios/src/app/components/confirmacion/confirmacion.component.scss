@@ -1,10 +1,11 @@
-$navy: #0b2545;
-$navy-mid: #13315c;
-$sky: #0284c7;
-$sky-bright: #0ea5e9;
-$sky-soft: #e0f2fe;
-$border: #dbe4f0;
-$muted: #475569;
+$red: #C8102E;
+$red-hover: #A50D26;
+$red-soft: #FFF5F6;
+$black: #111111;
+$secondary: #4B5563;
+$border: #E5E7EB;
+$subtle: #F3F4F6;
+$white: #FFFFFF;
 
 .confirmacion {
   max-width: 1040px;
@@ -21,8 +22,9 @@ $muted: #475569;
 }
 
 .card-head {
-  background: linear-gradient(135deg, $navy 0%, $navy-mid 100%);
-  color: #ffffff;
+  background: $white;
+  color: $black;
+  border-bottom: 2px solid $red;
   padding: 1.25rem 1.5rem;
   display: flex;
   align-items: center;
@@ -35,13 +37,14 @@ $muted: #475569;
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.08em;
-    color: #7dd3fc;
+    color: $red;
     margin-bottom: 0.2rem;
   }
 
   h2 {
     font-size: 1.32rem;
     font-weight: 800;
+    color: $black;
   }
 }
 
@@ -51,7 +54,7 @@ $muted: #475569;
 
 .history-bar {
   padding: 0.9rem 1.5rem;
-  background: #f8fafc;
+  background: #F9FAFB;
   border-bottom: 1px solid $border;
   display: flex;
   flex-direction: column;
@@ -60,7 +63,7 @@ $muted: #475569;
   .history-label {
     font-size: 0.78rem;
     font-weight: 700;
-    color: $navy;
+    color: $black;
   }
 
   .history-chips {
@@ -72,22 +75,23 @@ $muted: #475569;
   .history-chip {
     padding: 0.34rem 0.75rem;
     border-radius: 999px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: $navy;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    color: $black;
     font-size: 0.76rem;
     font-weight: 600;
     cursor: pointer;
 
     &:hover {
-      border-color: $sky;
-      background: $sky-soft;
+      border-color: $red;
+      background: $red-soft;
+      color: $red;
     }
 
     &.active {
-      background: $navy;
-      border-color: $navy;
-      color: #ffffff;
+      background: $red;
+      border-color: $red;
+      color: $white;
     }
   }
 }
@@ -96,14 +100,14 @@ $muted: #475569;
   margin: 1.25rem 1.5rem 0;
   padding: 1rem 1.25rem;
   border-radius: 10px;
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
-  border-left: 5px solid $sky;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  border-left: 5px solid #065F46;
 
   &.banner-rechazada {
-    background: #fef2f2;
-    border-color: #fca5a5;
-    border-left-color: #b91c1c;
+    background: #FEF2F2;
+    border-color: #FECACA;
+    border-left-color: #991B1B;
   }
 
   .banner-top {
@@ -117,7 +121,7 @@ $muted: #475569;
 
   strong {
     display: block;
-    color: $navy;
+    color: $black;
     font-size: 0.95rem;
   }
 
@@ -126,14 +130,14 @@ $muted: #475569;
     flex-wrap: wrap;
     gap: 0.5rem;
     font-size: 0.84rem;
-    color: $muted;
+    color: $secondary;
 
     b {
-      color: $navy;
+      color: $black;
     }
 
     .sep {
-      color: #94a3b8;
+      color: #9CA3AF;
     }
   }
 
@@ -141,7 +145,7 @@ $muted: #475569;
   .obs-line {
     margin-top: 0.45rem;
     font-size: 0.82rem;
-    color: $navy;
+    color: $black;
   }
 }
 
@@ -149,7 +153,7 @@ $muted: #475569;
   margin: 1rem 1.5rem 0;
   padding: 1rem 1.25rem;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #F9FAFB;
   border: 1px solid $border;
   display: flex;
   align-items: flex-end;
@@ -167,14 +171,21 @@ $muted: #475569;
     label {
       font-size: 0.78rem;
       font-weight: 700;
-      color: $navy;
+      color: $black;
     }
 
     input {
       padding: 0.54rem 0.75rem;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #D1D5DB;
+      background: $white;
+      color: $black;
       font-size: 0.86rem;
+
+      &:focus {
+        outline: none;
+        border-color: $red;
+      }
     }
   }
 
@@ -200,7 +211,7 @@ $muted: #475569;
   h3 {
     font-size: 1rem;
     font-weight: 800;
-    color: $navy;
+    color: $black;
   }
 }
 
@@ -209,7 +220,7 @@ $muted: #475569;
   gap: 1rem;
   flex-wrap: wrap;
   font-size: 0.78rem;
-  color: $muted;
+  color: $secondary;
 
   .dot {
     display: inline-block;
@@ -220,20 +231,21 @@ $muted: #475569;
     vertical-align: middle;
 
     &.libre {
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
+      background: $white;
+      border: 1px solid #D1D5DB;
     }
 
     &.ocupado {
-      background: $navy;
+      background: #E5E7EB;
+      border: 1px solid $black;
     }
 
     &.nuevo {
-      background: $sky-bright;
+      background: $red;
     }
 
     &.cerrado {
-      background: #cbd5e1;
+      background: #D1D5DB;
     }
   }
 }
@@ -256,13 +268,13 @@ table {
 
   thead th {
     padding: 0.5rem;
-    background: #f1f5f9;
-    color: $navy;
+    background: $subtle;
+    color: $black;
     font-weight: 800;
 
     &.hoy {
-      background: $sky-soft;
-      color: #0369a1;
+      background: $red-soft;
+      color: $red;
     }
   }
 
@@ -270,27 +282,27 @@ table {
     width: 72px;
     padding: 0.35rem;
     font-weight: 700;
-    color: $navy;
-    background: #f8fafc;
+    color: $black;
+    background: #F9FAFB;
   }
 
   .celda {
     height: 24px;
 
     &.libre {
-      background: #ffffff;
+      background: $white;
     }
 
     &.ocupado {
-      background: $navy;
+      background: #E5E7EB;
     }
 
     &.nuevo {
-      background: $sky-bright;
+      background: $red;
     }
 
     &.cerrado {
-      background: #cbd5e1;
+      background: #D1D5DB;
     }
   }
 }
@@ -302,12 +314,12 @@ table {
   flex-direction: column;
   align-items: center;
   gap: 1rem;
-  color: $muted;
+  color: $secondary;
 }
 
 .card-foot {
   padding: 1.1rem 1.5rem;
-  background: #f8fafc;
+  background: #F9FAFB;
   border-top: 1px solid $border;
 }
 
@@ -319,8 +331,8 @@ table {
     text-align: center;
     padding: 0.75rem 0 1rem;
     margin-bottom: 0.75rem;
-    border-bottom: 2px solid $navy;
-    color: $navy;
+    border-bottom: 2px solid $red;
+    color: $black;
 
     strong {
       font-size: 1rem;
@@ -328,7 +340,7 @@ table {
 
     span {
       font-size: 0.8rem;
-      color: $muted;
+      color: $secondary;
     }
   }
 
@@ -341,10 +353,10 @@ table {
     .sig-box {
       text-align: center;
       font-size: 0.78rem;
-      color: $navy;
+      color: $black;
 
       .sig-line {
-        border-top: 1px solid $navy;
+        border-top: 1px solid $black;
         margin-bottom: 0.4rem;
       }
     }

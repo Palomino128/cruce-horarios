@@ -1,7 +1,7 @@
-export type ClaveSede = 'TODAS' | 'TACNA_ARICA' | 'PARRA_1' | 'PARRA_2';
+export type ClaveSede = 'TODAS' | 'TACNA_ARICA' | 'PARRA_1' | 'PARRA_2' | 'VIRTUAL';
 
 export interface InfoSede {
-  clave: Exclude<ClaveSede, 'TODAS'>;
+  clave: Exclude<ClaveSede, 'TODAS' | 'VIRTUAL'>;
   nombre: string;
   pabellones: string;
   subterraneaDetalle: string;
@@ -14,7 +14,9 @@ export interface InfoAula {
   sede: string;
   claveSede: Exclude<ClaveSede, 'TODAS'> | null;
   pisoEtiqueta: string;
+  pisoOrden: number;
   esSubterranea: boolean;
+  esVirtual: boolean;
   valida: boolean;
 }
 
@@ -30,14 +32,14 @@ export const SEDES_UTP: InfoSede[] = [
     clave: 'PARRA_1',
     nombre: 'Sede Parra 1',
     pabellones: 'C – G',
-    subterraneaDetalle: 'Sótano -1 y -2 (ej. CS101, DS201)',
+    subterraneaDetalle: 'Sótano -1 y -2 (ej. CS101, DS201, GS0102)',
     maxSotano: 2
   },
   {
     clave: 'PARRA_2',
     nombre: 'Sede Parra 2',
-    pabellones: 'H – I',
-    subterraneaDetalle: 'Sótano -1 y -2 (ej. HS101, IS202)',
+    pabellones: 'H – J',
+    subterraneaDetalle: 'Sótano -1 y -2 (ej. HS101, IS202, JS104)',
     maxSotano: 2
   }
 ];
@@ -45,19 +47,34 @@ export const SEDES_UTP: InfoSede[] = [
 export const SALONES_PRINCIPALES_UTP: string[] = [
   'A101', 'AS101', 'A205', 'B108', 'BS102', 'B204',
   'C302', 'CS101', 'D105', 'DS201', 'E201', 'F305',
-  'G102', 'H203', 'HS101', 'HS201', 'I301', 'IS202'
+  'G102', 'H203', 'HS101', 'HS201', 'I301', 'IS202', 'J0406', 'JS104'
 ];
 
-export const REGEX_AULA_UTP = /^([AB](S1\d{2}|[1-9]\d{2})|[C-G](S[12]\d{2}|[1-9]\d{2})|[HI](S[12]\d{2}|[1-9]\d{2}))$/i;
+export const REGEX_AULA_UTP = /^([AB](S1\d{2}|[1-9]\d{2})|[C-G](S[12]\d{2}|[1-9]\d{2})|[H-J](S[12]\d{2}|[1-9]\d{2}))$/i;
 
 const RE_TACNA = /^[AB](S1\d{2}|[1-9]\d{2})$/;
 const RE_PARRA_1 = /^[C-G](S[12]\d{2}|[1-9]\d{2})$/;
-const RE_PARRA_2 = /^[HI](S[12]\d{2}|[1-9]\d{2})$/;
+const RE_PARRA_2 = /^[H-J](S[12]\d{2}|[1-9]\d{2})$/;
+
+export function esAulaVirtual(aula?: string | null): boolean {
+  const clean = (aula ?? '').trim().toUpperCase();
+  if (!clean) return false;
+  return clean.startsWith('AV') || clean === 'A0000' || clean.startsWith('TV')
+    || clean === 'REMOTO' || clean === 'VIRTUAL';
+}
+
+export function etiquetaEntornoAula(aula?: string | null): string {
+  return esAulaVirtual(aula) ? 'Aula Virtual' : 'Aula Física';
+}
 
 export function validarAulaUtp(aula?: string | null, obligatorio = false, aulasCatalogo?: Set<string>): string {
   const clean = (aula ?? '').trim().toUpperCase();
   if (!clean) {
-    return obligatorio ? 'Ingrese el código del aula (ej. A101, AS101, A0102, GS0104).' : '';
+    return obligatorio ? 'Ingrese el código del aula (ej. A101, AS101, A0102, GS0104, AV063).' : '';
+  }
+
+  if (esAulaVirtual(clean)) {
+    return '';
   }
 
   if (aulasCatalogo && aulasCatalogo.has(clean)) {
@@ -81,15 +98,15 @@ export function validarAulaUtp(aula?: string | null, obligatorio = false, aulasC
     return `Formato inválido (${clean}) para Sede Parra 1: use C–G + piso (ej. C302) o S1xx/S2xx para sótano -1/-2 (ej. DS201).`;
   }
 
-  if (pab === 'H' || pab === 'I') {
+  if (pab === 'H' || pab === 'I' || pab === 'J') {
     if (RE_PARRA_2.test(clean)) return '';
-    if (/^[HI]S[3-9]\d{2}$/.test(clean)) {
-      return `Aula inválida (${clean}): en Sede Parra 2 (pabellones H–I) las aulas subterráneas solo llegan hasta el piso -2 (ej. HS101, IS202).`;
+    if (/^[H-J]S[3-9]\d{2}$/.test(clean)) {
+      return `Aula inválida (${clean}): en Sede Parra 2 (pabellones H–J) las aulas subterráneas solo llegan hasta el piso -2 (ej. HS101, IS202, JS104).`;
     }
-    return `Formato inválido (${clean}) para Sede Parra 2: use H–I + piso (ej. H203) o S1xx/S2xx para sótano -1/-2 (ej. HS201).`;
+    return `Formato inválido (${clean}) para Sede Parra 2: use H–J + piso (ej. H203, J0406) o S1xx/S2xx para sótano -1/-2 (ej. HS201, JS104).`;
   }
 
-  return `Pabellón no válido (${clean}). Las 3 sedes UTP son: Sede Tacna y Arica (A–B, sótano -1: AS101), Sede Parra 1 (C–G, sótano -1/-2: CS101, DS201) y Sede Parra 2 (H–I, sótano -1/-2: HS101, IS202).`;
+  return `Pabellón no válido (${clean}). Las 3 sedes UTP son: Sede Tacna y Arica (A–B), Sede Parra 1 (C–G) y Sede Parra 2 (H–J), además de Aulas Virtuales (AV...).`;
 }
 
 export function obtenerInfoAula(aula?: string | null): InfoAula {
@@ -101,14 +118,30 @@ export function obtenerInfoAula(aula?: string | null): InfoAula {
       sede: 'Por asignar',
       claveSede: null,
       pisoEtiqueta: '',
+      pisoOrden: 99,
       esSubterranea: false,
+      esVirtual: false,
       valida: false
     };
   }
 
+  if (esAulaVirtual(clean)) {
+    return {
+      codigo: clean,
+      pabellon: 'AV',
+      sede: 'Entorno Virtual UTP',
+      claveSede: 'VIRTUAL',
+      pisoEtiqueta: 'Entorno Virtual',
+      pisoOrden: 99,
+      esSubterranea: false,
+      esVirtual: true,
+      valida: true
+    };
+  }
+
   const pab = clean[0];
-  let sede = 'Sede no reconocida';
-  let claveSede: Exclude<ClaveSede, 'TODAS'> | null = null;
+  let sede = 'Sede Parra 2';
+  let claveSede: Exclude<ClaveSede, 'TODAS'> = 'PARRA_2';
 
   if (pab === 'A' || pab === 'B') {
     sede = 'Sede Tacna y Arica';
@@ -116,20 +149,29 @@ export function obtenerInfoAula(aula?: string | null): InfoAula {
   } else if (pab >= 'C' && pab <= 'G') {
     sede = 'Sede Parra 1';
     claveSede = 'PARRA_1';
-  } else if (pab === 'H' || pab === 'I') {
+  } else if (pab === 'H' || pab === 'I' || pab === 'J') {
     sede = 'Sede Parra 2';
     claveSede = 'PARRA_2';
   }
 
-  const esSub = (clean.length >= 3 && clean[1] === 'S' && /\d/.test(clean[2]));
+  const esSub = clean.length >= 3 && clean[1] === 'S' && /\d/.test(clean[2]);
   let pisoEtiqueta = '';
+  let pisoOrden = 0;
+
   if (esSub) {
-    const pisoNum = clean.length >= 5 && clean[2] === '0' && /\d/.test(clean[3]) ? clean[3] : clean[2];
+    const pisoNum = clean.length >= 5 && clean[2] === '0' && /\d/.test(clean[3])
+      ? Number(clean[3])
+      : Number(clean[2]);
     pisoEtiqueta = `Sótano -${pisoNum}`;
+    pisoOrden = -pisoNum;
   } else if (clean.length >= 5 && clean[1] === '0' && /[1-9]/.test(clean[2])) {
-    pisoEtiqueta = `Piso ${clean[2]}`;
+    const pisoNum = Number(clean[2]);
+    pisoEtiqueta = `Piso ${pisoNum}`;
+    pisoOrden = pisoNum;
   } else if (clean.length >= 2 && /[1-9]/.test(clean[1])) {
-    pisoEtiqueta = `Piso ${clean[1]}`;
+    const pisoNum = Number(clean[1]);
+    pisoEtiqueta = `Piso ${pisoNum}`;
+    pisoOrden = pisoNum;
   }
 
   return {
@@ -138,29 +180,45 @@ export function obtenerInfoAula(aula?: string | null): InfoAula {
     sede,
     claveSede,
     pisoEtiqueta,
+    pisoOrden,
     esSubterranea: esSub,
+    esVirtual: false,
     valida: REGEX_AULA_UTP.test(clean)
   };
+}
+
+export function ubicacionCortaSinSede(aula?: string | null): string {
+  const info = obtenerInfoAula(aula);
+  if (!info.codigo) return 'Por asignar';
+  if (info.esVirtual) return 'Entorno Virtual';
+  const pabTxt = info.pabellon ? `Pab. ${info.pabellon}` : '';
+  if (pabTxt && info.pisoEtiqueta) {
+    return `${pabTxt} · ${info.pisoEtiqueta}`;
+  }
+  return pabTxt || info.pisoEtiqueta || 'Aula Física';
 }
 
 export function etiquetaUbicacionAula(aula?: string | null): string {
   const info = obtenerInfoAula(aula);
   if (!info.codigo) return 'Por asignar';
-  return info.pisoEtiqueta ? `${info.sede} · ${info.pisoEtiqueta}` : info.sede;
+  if (info.esVirtual) return 'Aula Virtual UTP · Entorno Virtual';
+  return info.pisoEtiqueta ? `${info.sede} · Pab. ${info.pabellon} · ${info.pisoEtiqueta}` : `${info.sede} · Pab. ${info.pabellon}`;
 }
 
 export function etiquetaCortaAula(aula?: string | null): string {
   const info = obtenerInfoAula(aula);
   if (!info.codigo) return 'Por asignar';
+  if (info.esVirtual) return 'Aula Virtual UTP';
   const sedeCorta =
     info.claveSede === 'TACNA_ARICA' ? 'Tacna y Arica'
       : info.claveSede === 'PARRA_1' ? 'Parra 1'
-        : info.claveSede === 'PARRA_2' ? 'Parra 2'
-          : info.sede;
+        : 'Parra 2';
   return info.pisoEtiqueta ? `${sedeCorta} · ${info.pisoEtiqueta}` : sedeCorta;
 }
 
-export function perteneceASede(aula?: string | null, sede: ClaveSede = 'TODAS'): boolean {
-  if (sede === 'TODAS') return true;
+export function perteneceASede(aula: string | null | undefined, sede: ClaveSede): boolean {
+  if (sede === 'TODAS') {
+    return true;
+  }
   return obtenerInfoAula(aula).claveSede === sede;
 }

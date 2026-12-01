@@ -5,14 +5,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import utp.edu.pe.cruce_horarios.model.Docente;
-import utp.edu.pe.cruce_horarios.model.Estudiante;
-import utp.edu.pe.cruce_horarios.model.Horario;
-import utp.edu.pe.cruce_horarios.model.HorarioPresencial;
-import utp.edu.pe.cruce_horarios.model.Matricula;
-import utp.edu.pe.cruce_horarios.model.Reprogramacion;
+import utp.edu.pe.cruce_horarios.model.entity.Coordinador;
+import utp.edu.pe.cruce_horarios.model.entity.Horario;
+import utp.edu.pe.cruce_horarios.model.entity.Reprogramacion;
+import utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase;
+import utp.edu.pe.cruce_horarios.repository.CoordinadorRepository;
 import utp.edu.pe.cruce_horarios.repository.DocenteRepository;
 import utp.edu.pe.cruce_horarios.repository.EstudianteRepository;
 import utp.edu.pe.cruce_horarios.repository.HorarioPresencialRepository;
@@ -26,40 +26,48 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.sql.Time;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Map;
+import java.util.Set;
 
 @Component
 public class DataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
-    private static final int MIN_ESTUDIANTES_REALISTAS = 3000;
-    private static final int MIN_MATRICULAS_COHORTES = 3400;
-    private static final int MIN_HORARIOS_PRESENCIALES = 10000;
+    private static final int BATCH_SIZE = 2000;
 
-    private final HorarioRepository horarioRepository;
-    private final HorarioPresencialRepository horarioPresencialRepository;
+    private final JdbcTemplate jdbcTemplate;
+    private final CoordinadorRepository coordinadorRepository;
     private final DocenteRepository docenteRepository;
     private final EstudianteRepository estudianteRepository;
+    private final HorarioRepository horarioRepository;
+    private final HorarioPresencialRepository horarioPresencialRepository;
     private final MatriculaRepository matriculaRepository;
     private final ReprogramacionRepository reprogramacionRepository;
     private final NeonSyncService neonSyncService;
 
     @Autowired
-    public DataSeeder(HorarioRepository horarioRepository,
-                      HorarioPresencialRepository horarioPresencialRepository,
+    public DataSeeder(JdbcTemplate jdbcTemplate,
+                      CoordinadorRepository coordinadorRepository,
                       DocenteRepository docenteRepository,
                       EstudianteRepository estudianteRepository,
+                      HorarioRepository horarioRepository,
+                      HorarioPresencialRepository horarioPresencialRepository,
                       MatriculaRepository matriculaRepository,
                       ReprogramacionRepository reprogramacionRepository,
                       @Autowired(required = false) NeonSyncService neonSyncService) {
-        this.horarioRepository = horarioRepository;
-        this.horarioPresencialRepository = horarioPresencialRepository;
+        this.jdbcTemplate = jdbcTemplate;
+        this.coordinadorRepository = coordinadorRepository;
         this.docenteRepository = docenteRepository;
         this.estudianteRepository = estudianteRepository;
+        this.horarioRepository = horarioRepository;
+        this.horarioPresencialRepository = horarioPresencialRepository;
         this.matriculaRepository = matriculaRepository;
         this.reprogramacionRepository = reprogramacionRepository;
         this.neonSyncService = neonSyncService;
@@ -68,45 +76,220 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        boolean catalogoCompleto = estudianteRepository.count() >= MIN_ESTUDIANTES_REALISTAS
-                && matriculaRepository.count() >= MIN_MATRICULAS_COHORTES
-                && docenteRepository.findByCodigo("COORD-01").isPresent();
-
-        if (!catalogoCompleto) {
-            matriculaRepository.deleteAllInBatch();
-            horarioRepository.deleteAllInBatch();
-            estudianteRepository.deleteAllInBatch();
-            docenteRepository.deleteAllInBatch();
-
-            List<Docente> docentes = leerCsv("data/docentes.csv", cols ->
-                    new Docente(cols[0], cols[1], cols[2]));
-            List<Horario> horarios = leerCsv("data/horarios.csv", cols ->
-                    new Horario(cols[0], cols[1], DayOfWeek.valueOf(cols[2]),
-                            LocalTime.parse(cols[3]), LocalTime.parse(cols[4]), cols[5]));
-            List<Estudiante> estudiantes = leerCsv("data/estudiantes.csv", cols ->
-                    new Estudiante(cols[0], cols[1], cols[2]));
-            List<Matricula> matriculas = leerCsv("data/matriculas.csv", cols ->
-                    new Matricula(cols[0], cols[1]));
-
-            docenteRepository.saveAll(docentes);
-            horarioRepository.saveAll(horarios);
-            estudianteRepository.saveAll(estudiantes);
-            matriculaRepository.saveAll(matriculas);
-
-            log.info("Catálogo académico sembrado: {} docentes, {} horarios/cursos, {} estudiantes, {} matrículas.",
-                    docentes.size(), horarios.size(), estudiantes.size(), matriculas.size());
+        if (coordinadorRepository.count() < 31) {
+            ClassPathResource csvCoord = new ClassPathResource("data/coordinadores.csv");
+            if (csvCoord.exists()) {
+                List<String[]> rows = leerFilasCsv("data/coordinadores.csv");
+                jdbcTemplate.execute("DELETE FROM coordinadores");
+                batchInsert(
+                        "INSERT INTO coordinadores (codigo, nombre_completo, correo, carrera) VALUES (?, ?, ?, ?)",
+                        rows,
+                        cols -> new Object[]{cols[0], cols[1], cols[2], cols[3]}
+                );
+                log.info("Sembrados {} coordinadores (1 por carrera).", rows.size());
+            }
         }
 
-        if (horarioPresencialRepository != null && horarioPresencialRepository.count() < MIN_HORARIOS_PRESENCIALES) {
+        if (docenteRepository.count() < 350) {
+            ClassPathResource csvDoc = new ClassPathResource("data/docentes.csv");
+            if (csvDoc.exists()) {
+                List<String[]> rows = leerFilasCsv("data/docentes.csv");
+                jdbcTemplate.execute("DELETE FROM docentes");
+                batchInsert(
+                        "INSERT INTO docentes (codigo, nombres, apellidos, nombre_completo) VALUES (?, ?, ?, ?)",
+                        rows,
+                        cols -> new Object[]{
+                                cols[0],
+                                cols[1],
+                                cols[2],
+                                cols.length > 3 && !cols[3].isBlank() ? cols[3] : (cols[1] + " " + cols[2]).trim()
+                        }
+                );
+                log.info("Sembrados {} docentes con nombres únicos.", rows.size());
+            }
+        }
+
+        if (estudianteRepository.count() < 30000) {
+            ClassPathResource csvEst = new ClassPathResource("data/estudiantes_presenciales.csv");
+            if (csvEst.exists()) {
+                List<String[]> rows = leerFilasCsv("data/estudiantes_presenciales.csv");
+                jdbcTemplate.execute("DELETE FROM estudiantes");
+                batchInsert(
+                        "INSERT INTO estudiantes (codigo, nombres, apellidos, nombre_completo, carrera) VALUES (?, ?, ?, ?, ?)",
+                        rows,
+                        cols -> new Object[]{cols[0], cols[1], cols[2], cols[3], cols.length > 4 ? cols[4] : null}
+                );
+                log.info("Sembrados {} estudiantes 100% únicos en la universidad.", rows.size());
+            }
+        }
+
+        if (horarioRepository.count() == 0) {
+            List<String[]> hRows = leerFilasCsv("data/horarios.csv");
+            List<Coordinador> coords = coordinadorRepository.findAllByOrderByCodigoAsc();
+            Coordinador coordSistemas = coords.stream()
+                    .filter(c -> c.getCarrera() != null && c.getCarrera().toUpperCase().contains("SISTEMAS"))
+                    .findFirst()
+                    .orElse(coords.isEmpty() ? null : coords.get(0));
+
+            List<Horario> horarios = new ArrayList<>(hRows.size());
+            for (int idx = 0; idx < hRows.size(); idx++) {
+                String[] cols = hRows.get(idx);
+                Horario h = new Horario(cols[0], cols[1], DayOfWeek.valueOf(cols[2]),
+                        LocalTime.parse(cols[3]), LocalTime.parse(cols[4]), cols[5]);
+                String cursoLower = h.getCurso() == null ? "" : h.getCurso().toLowerCase();
+                boolean esPractica = cursoLower.contains("taller") || cursoLower.contains("laboratorio")
+                        || cursoLower.contains("práctica") || cursoLower.contains("practica")
+                        || cursoLower.contains("proyecto") || idx % 4 == 3;
+                if (idx % 9 == 7) {
+                    h.setModalidad("REMOTO");
+                    h.setTipoClase(esPractica ? "Práctica Remoto" : "Teoría Remoto");
+                } else if (idx % 11 == 5) {
+                    h.setModalidad("SEMIPRESENCIAL");
+                    h.setTipoClase(esPractica ? "Práctica Presencial" : "Teoría Presencial");
+                } else {
+                    h.setModalidad("PRESENCIAL");
+                    h.setTipoClase(esPractica ? "Práctica Presencial" : "Teoría Presencial");
+                }
+                if (coordSistemas != null) {
+                    h.setCarrera(coordSistemas.getCarrera());
+                    h.setCoordinadorCodigo(coordSistemas.getCodigo());
+                    h.setCoordinadorNombre(coordSistemas.getNombreCompleto());
+                }
+                int aforo = (h.getAula() != null && h.getAula().length() >= 3 && h.getAula().charAt(1) == 'S') ? 35 : 40;
+                h.setInscritos(25);
+                h.setAforo(aforo);
+                horarios.add(h);
+            }
+            horarioRepository.saveAll(horarios);
+        }
+
+        if (horarioPresencialRepository.count() < 10000) {
             ClassPathResource csvPresencial = new ClassPathResource("data/horarios_presenciales.csv");
             if (csvPresencial.exists()) {
-                horarioPresencialRepository.deleteAllInBatch();
-                List<HorarioPresencial> presenciales = leerCsv("data/horarios_presenciales.csv", this::mapearHorarioPresencial);
-                int lote = 1000;
-                for (int i = 0; i < presenciales.size(); i += lote) {
-                    horarioPresencialRepository.saveAll(presenciales.subList(i, Math.min(i + lote, presenciales.size())));
+                List<String[]> rows = leerFilasCsv("data/horarios_presenciales.csv");
+                jdbcTemplate.execute("DELETE FROM horarios_presenciales");
+                boolean tieneCoordCod = !rows.isEmpty() && rows.get(0).length >= 20;
+                batchInsert(
+                        """
+                        INSERT INTO horarios_presenciales
+                        (coordinador_codigo, coordinador_curso, cod_docente, nom_docente, cod_curso, curso,
+                         catalogo, ciclo, seccion, carrera, modalidad, tipo_clase, tipo_salon, aforo,
+                         inscritos, grado, dia_clase, hora_inicio, hora_fin, horas_prog, clase, es_aula_virtual, tiempo_traslado_min)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        rows,
+                        cols -> {
+                            int o = tieneCoordCod ? 1 : 0;
+                            String claseLimpia = val(cols, 18 + o);
+                            String claseUp = claseLimpia == null ? "" : claseLimpia.trim().toUpperCase();
+                            boolean esVirtual = claseUp.startsWith("AV") || "A0000".equals(claseUp) || claseUp.startsWith("TV");
+                            String modalidadVal = val(cols, 9 + o);
+                            if (esVirtual && (modalidadVal == null || !modalidadVal.toUpperCase().contains("SEMI"))) {
+                                modalidadVal = "REMOTO";
+                            }
+                            String tipoClase = val(cols, 10 + o);
+                            if (esVirtual && (tipoClase == null || tipoClase.isBlank())) {
+                                tipoClase = "Clase Virtual";
+                            }
+                            String tipoSalon = TipoSalonClase.fromTipoClase(tipoClase).name();
+                            String hi = val(cols, 15 + o);
+                            String hf = val(cols, 16 + o);
+                            String hp = val(cols, 17 + o);
+                            return new Object[]{
+                                    tieneCoordCod ? val(cols, 0) : null,
+                                    val(cols, 0 + o),
+                                    val(cols, 1 + o),
+                                    val(cols, 2 + o),
+                                    val(cols, 3 + o),
+                                    val(cols, 4 + o),
+                                    val(cols, 5 + o),
+                                    val(cols, 6 + o),
+                                    val(cols, 7 + o),
+                                    val(cols, 8 + o),
+                                    modalidadVal,
+                                    tipoClase,
+                                    tipoSalon,
+                                    parseInt(val(cols, 11 + o)),
+                                    parseInt(val(cols, 12 + o)),
+                                    val(cols, 13 + o),
+                                    val(cols, 14 + o),
+                                    hi == null ? null : Time.valueOf(hi.length() == 5 ? hi + ":00" : hi),
+                                    hf == null ? null : Time.valueOf(hf.length() == 5 ? hf + ":00" : hf),
+                                    hp == null ? null : new BigDecimal(hp),
+                                    claseLimpia,
+                                    esVirtual,
+                                    15
+                            };
+                        }
+                );
+                log.info("Base presencial sembrada: {} registros (todas las modalidades + docentes + coordinadores).", rows.size());
+
+                // Actualizar tipo_contrato de cada docente según sus horas semanales regulares (<=28h TP; >28h TC)
+                jdbcTemplate.execute("""
+                        UPDATE docentes d
+                        SET tipo_contrato = CASE
+                            WHEN COALESCE((
+                                SELECT SUM(COALESCE(hp.horas_prog, 2))
+                                FROM horarios_presenciales hp
+                                WHERE UPPER(hp.cod_docente) = UPPER(d.codigo)
+                            ), 0) > 28 THEN 'TIEMPO_COMPLETO'
+                            ELSE 'TIEMPO_PARCIAL'
+                        END
+                        """);
+            }
+        }
+
+        if (matriculaRepository.count() < 100000) {
+            ClassPathResource csvMat = new ClassPathResource("data/matriculas_presenciales.csv");
+            if (csvMat.exists()) {
+                List<String[]> rows = leerFilasCsv("data/matriculas_presenciales.csv");
+                jdbcTemplate.execute("DELETE FROM matriculas");
+                batchInsert(
+                        """
+                        INSERT INTO matriculas
+                        (estudiante_codigo, estudiante_nombre_completo, cod_curso, curso, seccion, carrera)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        rows,
+                        cols -> new Object[]{cols[0], cols[1], cols[2], cols[3], cols[4], cols[5]}
+                );
+
+                // También agregar matrículas base de los 102 cursos regulares sin duplicar (estudiante_codigo, cod_curso)
+                ClassPathResource csvLegacyMat = new ClassPathResource("data/matriculas.csv");
+                if (csvLegacyMat.exists()) {
+                    Set<String> paresExistentes = new HashSet<>(rows.size() * 2);
+                    for (String[] r : rows) {
+                        paresExistentes.add(r[0] + "|" + r[2]);
+                    }
+                    Map<String, String> nombresPorEst = new HashMap<>();
+                    for (String[] r : rows) {
+                        nombresPorEst.putIfAbsent(r[0], r[1]);
+                    }
+                    List<String[]> legacy = leerFilasCsv("data/matriculas.csv");
+                    List<String[]> legacyValidas = new ArrayList<>();
+                    for (String[] l : legacy) {
+                        if (l.length >= 2 && paresExistentes.add(l[0] + "|" + l[1])) {
+                            legacyValidas.add(new String[]{
+                                    l[0],
+                                    nombresPorEst.getOrDefault(l[0], l[0]),
+                                    l[1],
+                                    l[1],
+                                    "REG",
+                                    "ING. DE SISTEMAS E INFORMÁTICA"
+                            });
+                        }
+                    }
+                    batchInsert(
+                            """
+                            INSERT INTO matriculas
+                            (estudiante_codigo, estudiante_nombre_completo, cod_curso, curso, seccion, carrera)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                            legacyValidas,
+                            cols -> new Object[]{cols[0], cols[1], cols[2], cols[3], cols[4], cols[5]}
+                    );
                 }
-                log.info("Base presencial sembrada desde horarios_presenciales.csv: {} registros.", presenciales.size());
+                log.info("Matrículas sembradas en lote: {} registros presenciales.", rows.size());
             }
         }
 
@@ -119,66 +302,50 @@ public class DataSeeder implements CommandLineRunner {
         }
     }
 
-    private HorarioPresencial mapearHorarioPresencial(String[] cols) {
-        HorarioPresencial h = new HorarioPresencial();
-        h.setCoordinadorCurso(nuloSiVacio(cols, 0));
-        h.setCodDocente(nuloSiVacio(cols, 1));
-        h.setNomDocente(nuloSiVacio(cols, 2));
-        h.setCodCurso(nuloSiVacio(cols, 3));
-        h.setCurso(nuloSiVacio(cols, 4));
-        h.setCatalogo(nuloSiVacio(cols, 5));
-        h.setCiclo(nuloSiVacio(cols, 6));
-        h.setSeccion(nuloSiVacio(cols, 7));
-        h.setCarrera(nuloSiVacio(cols, 8));
-        h.setModalidad(nuloSiVacio(cols, 9));
-        h.setTipoClase(nuloSiVacio(cols, 10));
-        String aforoTxt = nuloSiVacio(cols, 11);
-        h.setAforo(aforoTxt == null ? null : Integer.parseInt(aforoTxt));
-        String inscTxt = nuloSiVacio(cols, 12);
-        h.setInscritos(inscTxt == null ? null : Integer.parseInt(inscTxt));
-        h.setGrado(nuloSiVacio(cols, 13));
-        h.setDiaClase(nuloSiVacio(cols, 14));
-        String hiTxt = nuloSiVacio(cols, 15);
-        h.setHoraInicio(hiTxt == null ? null : LocalTime.parse(hiTxt));
-        String hfTxt = nuloSiVacio(cols, 16);
-        h.setHoraFin(hfTxt == null ? null : LocalTime.parse(hfTxt));
-        String hpTxt = nuloSiVacio(cols, 17);
-        h.setHorasProg(hpTxt == null ? null : new BigDecimal(hpTxt));
-        h.setClase(nuloSiVacio(cols, 18));
-        h.setTiempoTrasladoMin(15);
-        return h;
+    private interface RowMapperFn {
+        Object[] map(String[] cols);
     }
 
-    private String nuloSiVacio(String[] cols, int idx) {
-        if (cols == null || idx >= cols.length || cols[idx] == null) {
-            return null;
+    private void batchInsert(String sql, List<String[]> rows, RowMapperFn mapper) {
+        for (int start = 0; start < rows.size(); start += BATCH_SIZE) {
+            int end = Math.min(start + BATCH_SIZE, rows.size());
+            List<Object[]> batchArgs = new ArrayList<>(end - start);
+            for (int i = start; i < end; i++) {
+                batchArgs.add(mapper.map(rows.get(i)));
+            }
+            jdbcTemplate.batchUpdate(sql, batchArgs);
         }
-        String t = cols[idx].trim();
-        return t.isEmpty() ? null : t;
     }
 
-    private <T> List<T> leerCsv(String rutaClasspath, Function<String[], T> mapper) {
+    private List<String[]> leerFilasCsv(String rutaClasspath) {
         ClassPathResource resource = new ClassPathResource(rutaClasspath);
-        List<T> lista = new ArrayList<>();
+        List<String[]> lista = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
             String linea;
             boolean esCabecera = true;
             while ((linea = reader.readLine()) != null) {
                 String limpia = linea.trim();
-                if (limpia.isEmpty()) {
-                    continue;
-                }
+                if (limpia.isEmpty()) continue;
                 if (esCabecera) {
                     esCabecera = false;
                     continue;
                 }
-                String[] cols = limpia.split(";", -1);
-                lista.add(mapper.apply(cols));
+                lista.add(limpia.split(";", -1));
             }
         } catch (IOException ex) {
             throw new IllegalStateException("No se pudo leer el recurso CSV: " + rutaClasspath, ex);
         }
         return lista;
+    }
+
+    private String val(String[] cols, int idx) {
+        if (cols == null || idx >= cols.length || cols[idx] == null) return null;
+        String t = cols[idx].trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    private Integer parseInt(String s) {
+        return s == null ? null : Integer.parseInt(s);
     }
 }

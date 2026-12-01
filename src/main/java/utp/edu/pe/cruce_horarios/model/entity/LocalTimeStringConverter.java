@@ -1,4 +1,4 @@
-package utp.edu.pe.cruce_horarios.model;
+package utp.edu.pe.cruce_horarios.model.entity;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;

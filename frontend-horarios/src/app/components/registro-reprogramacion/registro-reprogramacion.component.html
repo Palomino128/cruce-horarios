@@ -1,10 +1,41 @@
-BBV <section class="registro">
+<section class="registro">
   <div class="page-head">
     <span class="page-kicker">REPROGRAMACIÓN Y VERIFICACIÓN DE DISPONIBILIDAD</span>
     <h2>Registrar Reprogramación / Recuperación de Clase</h2>
     <p>El sistema evalúa qué porcentaje de los estudiantes matriculados puede asistir a la recuperación y recomienda
       fechas y horarios con asistencia mayor al 50%, mostrando todas las opciones disponibles.</p>
   </div>
+
+  @if (resumenCargaDocente; as rc) {
+  <section class="card carga-header-strip" aria-label="Resumen de carga horaria del docente">
+    <div class="carga-strip-item">
+      <span class="cs-lbl">RÉGIMEN CONTRACTUAL</span>
+      <span class="badge" [class.badge-navy]="rc.tipoContrato === 'TIEMPO_COMPLETO'" [class.badge-info]="rc.tipoContrato !== 'TIEMPO_COMPLETO'">
+        {{ rc.tipoContratoEtiqueta }}
+      </span>
+    </div>
+    <div class="carga-strip-item">
+      <span class="cs-lbl">HORAS REGULARES / SEM</span>
+      <strong>{{ rc.horasRegularesSemana }} hrs / semana</strong>
+    </div>
+    <div class="carga-strip-item cs-recup">
+      <span class="cs-lbl">HORAS DE RECUPERACIÓN</span>
+      <strong>{{ rc.horasRecuperacion }} hrs</strong>
+    </div>
+    <div class="carga-strip-item cs-total">
+      <span class="cs-lbl">CARGA TOTAL ({{ rc.cargaTotal }} / {{ rc.horasMaximas }} hrs)</span>
+      <div class="cs-bar">
+        <div class="cs-fill" [class.over]="rc.excedeLimite" [style.width.%]="porcentajeCargaDocente()"></div>
+      </div>
+      <small>{{ rc.margenDisponible >= 0 ? 'Margen: ' + rc.margenDisponible + ' hrs' : 'Excede en ' + (-rc.margenDisponible) + ' hrs' }}</small>
+    </div>
+    @if (rc.fueraDeRango && rc.alertaContrato) {
+    <div class="toast-banner" [class.toast-danger]="rc.excedeLimite" [class.toast-warning]="!rc.excedeLimite" style="grid-column: 1 / -1;">
+      <div><strong>{{ rc.excedeLimite ? '⚠ Límite contractual excedido' : 'ℹ Aviso contractual' }}</strong> {{ rc.alertaContrato }}</div>
+    </div>
+    }
+  </section>
+  }
 
   @if (esSoloEstudiante) {
   <div class="toast-banner toast-danger">
@@ -71,6 +102,19 @@ BBV <section class="registro">
       <form #f="ngForm" (ngSubmit)="guardar(f)" novalidate>
         <div class="grid">
           <div class="field">
+            <label for="carreraCoord">Carrera / Coordinador Asignado</label>
+            <select id="carreraCoord" name="carreraSeleccionada" [(ngModel)]="carreraSeleccionada">
+              <option value="">Todas las carreras ({{ coordinadoresCatalogo.length || 31 }})</option>
+              @for (c of coordinadoresCatalogo; track c.codigo) {
+              <option [value]="c.carrera">{{ c.carrera }} — {{ c.nombreCompleto }}</option>
+              }
+            </select>
+            @if (coordinadorDeCarrera; as coord) {
+            <small class="hint-docente">{{ coord.codigo }} — {{ coord.nombreCompleto }} · {{ coord.correo }}</small>
+            }
+          </div>
+
+          <div class="field">
             <label for="docenteCodigo">Código Docente</label>
             <input id="docenteCodigo" name="docenteCodigo" type="text" placeholder="DOC-101" required
               [attr.list]="esDocenteEnSesion ? null : 'docentesCatalogo'" [readonly]="esDocenteEnSesion"
@@ -89,39 +133,86 @@ BBV <section class="registro">
             }
           </div>
 
-          <div class="field">
-            <label for="curso">Curso</label>
-            @if (esDocenteEnSesion && cursosSugeridos.length) {
-            <select id="curso" name="curso" required [(ngModel)]="modelo.curso" (ngModelChange)="onCursoChange()">
-              @for (h of cursosSugeridos; track h.curso) {
-              <option [value]="h.curso">
-                {{ h.curso }} ({{ diaEs(h.dia) }} {{ hora(h.horaInicio) }}–{{ hora(h.horaFin) }} · Salón {{ h.aula }})
-              </option>
+          <div class="field span-2">
+            <label for="sesionOrigen">Sesión / Curso a Recuperar (Detección automática de carga docente)</label>
+            <select
+              id="sesionOrigen"
+              name="sesionOrigenId"
+              required
+              [ngModel]="sesionOrigenId"
+              (ngModelChange)="onSesionOrigenChange($event)"
+              [disabled]="!horariosDocente.length">
+              @if (!horariosDocente.length) {
+                <option value="">Seleccione un docente para cargar sus sesiones regulares…</option>
+              } @else {
+                @for (h of horariosDocente; track claveSesion(h)) {
+                  <option [value]="claveSesion(h)">{{ etiquetaOpcionSesion(h) }}</option>
+                }
               }
             </select>
-            } @else {
-            <input id="curso" name="curso" type="text" placeholder="Desarrollo Web Integrado" required
-              list="cursosDocente" autocomplete="off" [(ngModel)]="modelo.curso" (ngModelChange)="onCursoChange()" />
-            <datalist id="cursosDocente">
-              @for (h of cursosSugeridos; track h.curso) {
-              <option [value]="h.curso">
-                {{ h.docenteCodigo }} — {{ nombreDocente(h.docenteCodigo) }} ({{ diaEs(h.dia) }} {{ hora(h.horaInicio)
-                }}–{{ hora(h.horaFin) }})
-              </option>
-              }
-            </datalist>
-            }
-            @if (cursoSeleccionadoInfo; as info) {
-            <small class="hint-docente">Titular: {{ info.docenteCodigo }} — {{ nombreDocente(info.docenteCodigo) }} ·
-              Salón habitual: {{ info.aula }}</small>
-            }
-            @if (f.controls['curso']?.invalid && f.controls['curso']?.touched) {
-            <small class="err">El curso es obligatorio.</small>
+            @if (horariosDocente.length) {
+              <small class="hint-docente">
+                {{ horariosDocente.length }} sesión(es) regular(es) encontrada(s). El curso, la sección y el tipo (Teoría/Práctica) se asignan automáticamente.
+              </small>
             }
           </div>
 
+          <div class="field span-2">
+            <label for="clasePerdidaSelect">Fecha de clase perdida (Sesión real del curso — Día, Hora y Semana)</label>
+            <select
+              id="clasePerdidaSelect"
+              name="clasePerdidaClave"
+              [ngModel]="clasePerdidaClave"
+              (ngModelChange)="onClasePerdidaChange($event)"
+              [disabled]="!opcionesClasePerdida.length">
+              @if (!opcionesClasePerdida.length) {
+                <option value="">Seleccione un docente y curso para listar sus sesiones perdidas…</option>
+              } @else {
+                <option value="">Seleccione la sesión regular perdida del curso…</option>
+                @for (op of opcionesClasePerdida; track op.clave) {
+                  <option [value]="op.clave">{{ op.etiqueta }}</option>
+                }
+              }
+            </select>
+            @if (opcionesClasePerdida.length) {
+              <small class="hint-docente">
+                Al seleccionar la sesión perdida se detecta automáticamente si es Teórica o Práctica y su duración exacta.
+              </small>
+            }
+          </div>
+
+          @if (sesionSeleccionada; as sel) {
+            <div class="auto-session-card span-2">
+              <div class="auto-session-top">
+                <div>
+                  <span class="auto-kicker">DATOS DERIVADOS AUTOMÁTICAMENTE DE LA SESIÓN REGULAR</span>
+                  <h4>{{ sel.codCurso ? sel.codCurso + ' — ' : '' }}{{ sel.curso }}{{ sel.seccion ? ' (Sección ' + sel.seccion + ')' : '' }}</h4>
+                </div>
+                <div class="auto-badges">
+                  <span class="badge"
+                    [class.badge-teoria]="tipoSalonDeHorario(sel) === 'TEORIA'"
+                    [class.badge-practica]="tipoSalonDeHorario(sel) === 'PRACTICA'">
+                    {{ tipoSalonDeHorario(sel) === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA' }}
+                  </span>
+                  @if (esSesionVirtual) {
+                    <span class="badge badge-virtual">🖥 Clase Virtual (Aula AV)</span>
+                  } @else {
+                    <span class="badge badge-fisica">Clase Presencial (Aula Física)</span>
+                  }
+                  <span class="badge badge-info">{{ etiquetaModalidadTexto(sel.modalidad) }}</span>
+                </div>
+              </div>
+              <div class="auto-session-meta">
+                <span><strong>Detalle de sesión:</strong> {{ sel.tipoClase || (tipoSalonDeHorario(sel) === 'PRACTICA' ? 'Práctica Presencial' : 'Teoría Presencial') }}</span>
+                <span><strong>Horario regular:</strong> {{ diaEs(sel.dia) }} {{ hora(sel.horaInicio) }}–{{ hora(sel.horaFin) }}</span>
+                <span><strong>Duración:</strong> {{ sel.horasProg ?? 2 }} h acad.</span>
+                <span><strong>Alumnos / Aforo requerido:</strong> {{ sel.inscritos ?? 0 }} inscritos (aforo mín. ≥ {{ sel.inscritos ?? 0 }})</span>
+              </div>
+            </div>
+          }
+
           <div class="field">
-            <label for="fecha">Nueva Fecha</label>
+            <label for="fecha">Nueva Fecha de Recuperación</label>
             <input id="fecha" name="fecha" type="date" required [(ngModel)]="modelo.fecha"
               (ngModelChange)="guardarBorrador()" #fec="ngModel" />
             @if (fec.invalid && fec.touched) {
@@ -149,15 +240,24 @@ BBV <section class="registro">
           </div>
 
           <div class="field">
-            <label for="aula">Salón / Aula (ej. A0102, GS0104, AS101, HS201)</label>
-            <input id="aula" name="aula" type="text" maxlength="8" placeholder="Automático o ej. A0102, AS101"
+            <label for="aula">
+              @if (esSesionVirtual) {
+                Aula Virtual Sugerida (Solo códigos AV…)
+              } @else {
+                Salón Físico Sugerido ({{ tipoSalonRequerido === 'PRACTICA' ? 'Solo Práctica / Laboratorio' : 'Solo Teoría' }} · Aforo ≥ {{ inscritosRequeridos }})
+              }
+            </label>
+            <input id="aula" name="aula" type="text" maxlength="8"
+              [placeholder]="esSesionVirtual ? 'Ej. AV001, AV063, AV254' : 'Salón compatible ej. A0102, AS101'"
               list="salonesList" autocomplete="off" [(ngModel)]="modelo.aula" (ngModelChange)="guardarBorrador()" />
             <datalist id="salonesList">
-              @for (s of salonesCatalogo; track s) {
-              <option [value]="s">Salón {{ s }} · {{ ubicacionAula(s) }}{{ aforoDeSalon(s) !== null ? ' · Aforo ' + aforoDeSalon(s) : '' }}</option>
+              @for (s of salonesCompatiblesCatalogo; track s) {
+              <option [value]="s">{{ esVirtualAula(s) ? '🖥 Aula Virtual ' + s : 'Salón ' + s + ' · ' + ubicacionAula(s) }}{{ !esVirtualAula(s) && aforoDeSalon(s) !== null ? ' · Aforo ' + aforoDeSalon(s) : '' }}</option>
               }
             </datalist>
-            @if (infoAulaActual) {
+            @if (esSesionVirtual) {
+            <small class="hint-docente">Clase Virtual (Aula AV): se validan cruces del docente y estudiantes sin restricción de salón físico.</small>
+            } @else if (infoAulaActual) {
             <small class="hint-docente">{{ infoAulaActual }}{{ aforoSalonActual !== null ? ' · Aforo máx.: ' + aforoSalonActual + ' alumnos' : '' }}</small>
             }
           </div>
@@ -207,10 +307,10 @@ BBV <section class="registro">
           @if (alertaIntervaloTraslado) {
           <div class="toast-banner toast-danger" role="alert">
             <div>
-              <strong>⚠ Regla de Traslado Docente (Mínimo 15 minutos)</strong>
+              <strong>⚠ Cruce de Horario Docente</strong>
               {{ alertaIntervaloTraslado }}
             </div>
-            <span class="badge badge-danger">TRASLADO</span>
+            <span class="badge badge-danger">CRUCE</span>
           </div>
           }
         </div>
@@ -270,17 +370,17 @@ BBV <section class="registro">
         @if (tieneFechaYFranja && !alertaRangoHorario) {
         <div class="live-salones">
           <div class="live-group">
-            <strong>✔ Salones Disponibles para {{ diaSeleccionadoEs }} {{ hora(modelo.horaInicio) }}–{{
+            <strong>✔ Salones Disponibles Compatibles ({{ tipoSalonRequerido === 'PRACTICA' ? 'Práctica' : 'Teoría' }} · Aforo ≥ {{ inscritosRequeridos }}) para {{ diaSeleccionadoEs }} {{ hora(modelo.horaInicio) }}–{{
               hora(modelo.horaFin) }}:</strong>
             <div class="chip-wrap">
-              @for (s of salonesDisponiblesEnFranja.slice(0, 14); track s) {
+              @for (s of salonesDisponiblesCompatibles.slice(0, 14); track s) {
               <button type="button" class="salon-chip ok" [class.active]="modelo.aula?.toUpperCase() === s"
                 (click)="seleccionarSalon(s)">
-                ✔ {{ s }} · {{ ubicacionAulaCorta(s) }}
+                ✔ {{ s }} · {{ ubicacionAulaCorta(s) }}{{ aforoDeSalon(s) !== null ? ' (Aforo ' + aforoDeSalon(s) + ')' : '' }}
               </button>
               }
-              @if (salonesDisponiblesEnFranja.length > 14) {
-              <span class="more-info">+{{ salonesDisponiblesEnFranja.length - 14 }} salones más</span>
+              @if (salonesDisponiblesCompatibles.length > 14) {
+              <span class="more-info">+{{ salonesDisponiblesCompatibles.length - 14 }} salones compatibles más</span>
               }
             </div>
           </div>
@@ -530,9 +630,11 @@ BBV <section class="registro">
               </div>
               } @else {
               <button type="button" class="slot slot-free"
-                (click)="seleccionarBloqueDisponible(d.clave, fr, salonFiltro)">
+                title="Clic para recuperar clase aquí"
+                (click)="abrirModalRapido(d.clave, fr, salonFiltro)">
                 <strong>✔ Disponible</strong>
                 <span>Usar {{ salonFiltro }}</span>
+                <small class="hover-hint">Clic para recuperar clase aquí</small>
               </button>
               }
               } @else {
@@ -540,9 +642,11 @@ BBV <section class="registro">
                 @if (salonesPrincipalesDisponibles(d.clave, fr); as disp) {
                 @if (disp.length) {
                 <button type="button" class="free-count-btn"
-                  (click)="seleccionarBloqueDisponible(d.clave, fr, disp[0])">
+                  title="Clic para recuperar clase aquí"
+                  (click)="abrirModalRapido(d.clave, fr, disp[0])">
                   ✔ {{ disp.length }} disponibles
                   <span class="free-list">{{ disp.slice(0, 4).join(', ') }}@if (disp.length > 4) { … }</span>
+                  <small class="hover-hint">Clic para recuperar clase aquí</small>
                 </button>
                 } @else {
                 <span class="busy-tag">Sin aulas libres</span>
@@ -568,5 +672,194 @@ BBV <section class="registro">
       </table>
     </div>
   </article>
+  }
+
+  <!-- MODAL DE RECUPERACIÓN RÁPIDA DE CLASES (MODO CLARO UTP) -->
+  @if (modalRapidoAbierto) {
+  <div class="quick-modal-backdrop" (click)="cerrarModalRapido()">
+    <div class="quick-modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+      aria-label="Modal de Recuperación Rápida de Clases">
+      <header class="quick-modal-head">
+        <div>
+          <span class="quick-kicker">RECUPERACIÓN RÁPIDA DESDE TABLA SEMANAL · UTP</span>
+          <h3>Recuperar Clase — {{ modalDiaEs }} · {{ modalHoraInicio }} – {{ modalHoraFin }}</h3>
+        </div>
+        <button type="button" class="quick-close-btn" (click)="cerrarModalRapido()" aria-label="Cerrar">✕</button>
+      </header>
+
+      <div class="quick-modal-body">
+        @if (modalEstado === 'ok' && modalConfirmada; as conf) {
+          <div class="quick-ok-box">
+            <div class="quick-ok-head">
+              <strong>✔ Recuperación Confirmada sin Cruces</strong>
+              <span class="badge badge-success">{{ modalCodigoSolicitud }}</span>
+            </div>
+            <p class="quick-ok-msg">{{ modalMensaje }}</p>
+
+            <div class="quick-ok-summary">
+              <div><strong>Docente:</strong> {{ conf.docenteCodigo }} — {{ nombreDocente(conf.docenteCodigo) }}</div>
+              <div><strong>Curso Recuperado:</strong> {{ conf.codCurso ? conf.codCurso + ' - ' : '' }}{{ conf.curso }}{{ conf.seccion ? ' (Sec. ' + conf.seccion + ')' : '' }}</div>
+              <div>
+                <strong>Tipo de Sesión:</strong>
+                <span class="badge" [class.badge-teoria]="conf.tipoSalon !== 'PRACTICA'" [class.badge-practica]="conf.tipoSalon === 'PRACTICA'">
+                  {{ conf.tipoSalon === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA' }}
+                </span>
+              </div>
+              <div><strong>Fecha y Horario:</strong> {{ fechaEs(conf.fecha) }} · {{ hora(conf.horaInicio) }} – {{ hora(conf.horaFin) }}</div>
+              <div><strong>Entorno / Salón:</strong> {{ conf.esAulaVirtual ? 'Aula Virtual' : 'Aula Física' }} ({{ conf.aula }}) · {{ ubicacionAula(conf.aula) }}</div>
+              @if (conf.cantidadAlumnos != null) {
+                <div><strong>Capacidad:</strong> {{ conf.cantidadAlumnos }}{{ conf.aforoSalon ? ' / ' + conf.aforoSalon : '' }} alumnos</div>
+              }
+            </div>
+
+            <div class="quick-modal-foot">
+              <button type="button" class="btn btn-secondary" (click)="cerrarModalRapido()">Listo / Cerrar</button>
+              <button type="button" class="btn btn-primary" (click)="exportarPdfDesdeModal()">📄 Exportar Constancia en PDF</button>
+            </div>
+          </div>
+        } @else {
+          <!-- Semana Académica (1–18), Fecha y Docente -->
+          <div class="quick-row-3">
+            <div class="field">
+              <label for="modalSemana">Semana Académica (1–18)</label>
+              <select id="modalSemana" [(ngModel)]="modalSemanaAcademica" (ngModelChange)="onModalSemanaChange()">
+                @for (sem of semanasAcademicas; track sem) {
+                  <option [ngValue]="sem">Semana {{ sem < 10 ? '0' + sem : sem }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="modalFecha">Fecha calendario ({{ modalDiaEs }})</label>
+              <input id="modalFecha" type="date" [(ngModel)]="modalFecha" (ngModelChange)="onModalFechaChange()" />
+            </div>
+
+            <div class="field">
+              <label for="modalDocente">Docente Titular</label>
+              <input id="modalDocente" type="text" placeholder="Ej. DOC-101, DOC-450"
+                list="docentesCatalogo" [readonly]="esDocenteEnSesion"
+                [(ngModel)]="modalDocenteCodigo" (ngModelChange)="onModalDocenteChange()"
+                (blur)="cargarHorariosModal(modalSalonSeleccionado)" />
+            </div>
+          </div>
+
+          <!-- PORCENTAJE DE ALUMNOS QUE ASISTIRÁN EN TIEMPO REAL -->
+          @if (modalCargandoAsistencia) {
+            <div class="quick-asistencia-box">
+              <span class="spinner"></span>
+              <span>Calculando porcentaje de asistencia de alumnos matriculados…</span>
+            </div>
+          } @else if (modalAsistencia; as asis) {
+            <div class="quick-asistencia-card" [class.asistencia-baja]="asis.porcentajeAsistencia <= 50">
+              <div class="qa-top">
+                <strong>Asistencia Estimada: {{ asis.porcentajeAsistencia }}%</strong>
+                <span class="badge" [class.badge-success]="asis.porcentajeAsistencia > 50" [class.badge-warning]="asis.porcentajeAsistencia <= 50">
+                  {{ asis.disponibles }} de {{ asis.totalEstudiantes }} alumnos asistirán sin cruce
+                </span>
+              </div>
+              <div class="qa-bar">
+                <div class="qa-fill" [class.low]="asis.porcentajeAsistencia <= 50" [style.width.%]="asis.porcentajeAsistencia"></div>
+              </div>
+              @if (asis.conCruce > 0) {
+                <small class="qa-cruce">{{ asis.conCruce }} alumno(s) tendrían conflicto horario en esta franja.</small>
+              } @else if (asis.totalEstudiantes > 0) {
+                <small class="qa-ok">✔ El 100% de los alumnos matriculados puede asistir sin cruces.</small>
+              }
+            </div>
+          }
+
+          <!-- BLOQUE A: Curso y Tipo Automático -->
+          <div class="quick-block">
+            <span class="quick-block-title">A. Curso y Tipo de Clase Automático del Docente</span>
+            @if (modalCargandoHorarios) {
+              <div class="loading-state">
+                <span class="spinner"></span>
+                <span>Cargando sesiones regulares del docente…</span>
+              </div>
+            } @else {
+              <div class="field">
+                <select id="modalSesion" [ngModel]="modalSesionClave" (ngModelChange)="onModalSesionChange($event)"
+                  [disabled]="!modalHorariosDocente.length">
+                  @if (!modalHorariosDocente.length) {
+                    <option value="">Ingrese un código de docente para cargar sus cursos…</option>
+                  } @else {
+                    @for (h of modalHorariosDocente; track claveSesion(h)) {
+                      <option [value]="claveSesion(h)">{{ etiquetaOpcionSesion(h) }}</option>
+                    }
+                  }
+                </select>
+              </div>
+
+              @if (modalSesionSeleccionada; as msel) {
+                <div class="quick-auto-badges">
+                  <span class="badge" [class.badge-teoria]="modalTipoSalon === 'TEORIA'" [class.badge-practica]="modalTipoSalon === 'PRACTICA'">
+                    {{ modalTipoSalon === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA' }}
+                  </span>
+                  <span class="badge" [class.badge-virtual]="modalEsVirtual" [class.badge-fisica]="!modalEsVirtual">
+                    {{ modalEsVirtual ? '🖥 Aula Virtual (AV)' : 'Aula Física' }}
+                  </span>
+                  <span class="badge badge-info">{{ etiquetaModalidadTexto(msel.modalidad) }}</span>
+                  <span class="badge badge-navy">{{ modalInscritos }} alumnos matriculados</span>
+                </div>
+              }
+            }
+          </div>
+
+          <!-- BLOQUE B: Selección Rápida de Salón Disponible -->
+          <div class="quick-block">
+            <span class="quick-block-title">
+              B. Selección Rápida del Salón Disponible ({{ modalEsVirtual ? 'Aulas Virtuales AV' : 'Salones Físicos · ' + (modalTipoSalon === 'PRACTICA' ? 'Práctica' : 'Teoría') }})
+            </span>
+
+            @if (modalCargandoSalones) {
+              <div class="loading-state">
+                <span class="spinner"></span>
+                <span>Verificando salones 100% libres contra la base de 10,227 horarios…</span>
+              </div>
+            } @else if (salonesModalDisponibles.length) {
+              <div class="quick-salones-grid">
+                @for (sal of salonesModalDisponibles; track sal) {
+                  <button type="button" class="quick-salon-chip"
+                    [class.selected]="modalSalonSeleccionado === sal"
+                    (click)="modalSalonSeleccionado = sal">
+                    <span class="q-sal-code">{{ sal }}</span>
+                    <span class="q-sal-loc">{{ ubicacionAulaCorta(sal) }}</span>
+                    <span class="q-sal-cap">
+                      @if (modalEsVirtual) {
+                        Aula Virtual UTP
+                      } @else {
+                        {{ modalInscritos }} / {{ aforoDeSalon(sal) ?? 40 }} alumnos
+                      }
+                    </span>
+                  </button>
+                }
+              </div>
+            } @else {
+              <p class="quick-empty">No hay salones disponibles compatibles en esta fecha y franja. Prueba otra fecha o sede.</p>
+            }
+          </div>
+
+          <!-- Alerta ERR-400 dentro del mismo modal -->
+          @if (modalEstado === 'conflicto' || modalEstado === 'error') {
+            <div class="toast-banner toast-danger" role="alert">
+              <div>
+                <strong>✖ {{ modalEstado === 'conflicto' ? 'Conflicto detectado (ERR-400)' : 'Error de conexión' }}</strong>
+                {{ modalMensaje }}
+              </div>
+              <span class="badge badge-danger">{{ modalEstado === 'conflicto' ? 'ERR-400' : 'ERROR' }}</span>
+            </div>
+          }
+
+          <!-- BLOQUE C: Acciones -->
+          <div class="quick-modal-foot">
+            <button type="button" class="btn btn-secondary" (click)="cerrarModalRapido()">Cancelar</button>
+            <button type="button" class="btn btn-primary" [disabled]="!modalPuedeConfirmar" (click)="confirmarModalRapido()">
+              {{ modalEstado === 'enviando' ? 'Validando y registrando…' : 'Confirmar Recuperación' }}
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
   }
 </section>

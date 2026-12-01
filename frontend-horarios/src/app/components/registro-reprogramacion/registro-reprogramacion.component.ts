@@ -8,15 +8,28 @@ import { catchError } from 'rxjs/operators';
 import { DisponibilidadPresencial, HorarioService, OpcionRecuperacion } from '../../services/horario.service';
 import { DocenteService } from '../../services/docente.service';
 import { HorarioPresencialService } from '../../services/horario-presencial.service';
-import { AulaAforo } from '../../models/horario-presencial.model';
-import { Docente } from '../../models/docente.model';
-import { Horario } from '../../models/horario.model';
-import { Reprogramacion } from '../../models/reprogramacion.model';
+import { CoordinadorService } from '../../services/coordinador.service';
+import { PdfExportService } from '../../services/pdf-export.service';
+import {
+  AulaAforo,
+  Coordinador,
+  Docente,
+  Horario,
+  MODALIDADES_CATALOGO,
+  Reprogramacion,
+  ResumenCargaDocente,
+  SalonDetalle,
+  TIPOS_SALON_CATALOGO,
+  clasificarTipoSalon,
+  etiquetaModalidad,
+  normalizarModalidad
+} from '../../models';
 import {
   ClaveSede,
   InfoSede,
   SALONES_PRINCIPALES_UTP,
   SEDES_UTP,
+  esAulaVirtual,
   etiquetaCortaAula,
   etiquetaUbicacionAula,
   obtenerInfoAula,
@@ -43,6 +56,15 @@ export interface OcupacionSalon {
   curso: string;
   docenteCodigo: string;
   origen: 'Regular' | 'Recuperación';
+  semanaAcademica?: number;
+}
+
+interface OpcionClasePerdida {
+  clave: string;
+  semana: number;
+  fechaIso: string;
+  etiqueta: string;
+  horario: Horario;
 }
 
 const DIAS_JS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
@@ -75,8 +97,7 @@ export class RegistroReprogramacionComponent implements OnInit {
     'Las aulas se distribuyen en 3 sedes UTP: Sede Tacna y Arica (A–B · sótano -1: ej. AS101), Sede Parra 1 (C–G · sótano -1 y -2: ej. CS101, DS201) y Sede Parra 2 (H–I · sótano -1 y -2: ej. HS101, IS202). La letra S después del pabellón indica aula subterránea.',
     'Los alumnos matriculados en el curso (mínimo 15 por sección, sin repetir estudiantes) ya están inscritos; el sistema calcula el porcentaje de asistencia.',
     'El sistema recomienda fechas y horarios con asistencia mayor al 50%, manteniendo visibles todas las opciones (altas y bajas).',
-    'Debe existir un intervalo mínimo de 15 minutos de traslado del docente entre clases consecutivas.',
-    'El salón seleccionado debe estar disponible en el día y franja solicitados.'
+    'El salón seleccionado debe estar disponible en el día y franja solicitados (no se exige separación de 15 minutos entre clases consecutivas).'
   ];
 
   readonly diasSemana: DiaSemana[] = [
@@ -109,11 +130,20 @@ export class RegistroReprogramacionComponent implements OnInit {
     'Acuerdo académico con la sección'
   ];
 
+  readonly modalidades = MODALIDADES_CATALOGO;
+  readonly tiposSalon = TIPOS_SALON_CATALOGO;
+  readonly semanasAcademicas = Array.from({ length: 18 }, (_, i) => i + 1);
+  salonesDetalleMap: Record<string, SalonDetalle> = {};
+  resumenCargaDocente: ResumenCargaDocente | null = null;
+  clasePerdidaClave = '';
+
   modelo: Reprogramacion = this.modeloVacio();
 
   esSoloEstudiante = false;
   esDocenteEnSesion = false;
 
+  coordinadoresCatalogo: Coordinador[] = [];
+  carreraSeleccionada = '';
   docentesCatalogo: Docente[] = [];
   docentesMap: Record<string, Docente> = {};
   horariosCatalogo: Horario[] = [];
@@ -122,6 +152,10 @@ export class RegistroReprogramacionComponent implements OnInit {
   aulasAforoMap: Record<string, number> = {};
   aulasExcelSet = new Set<string>();
   horariosDocente: Horario[] = [];
+  sesionOrigenId = '';
+  sesionSeleccionada: Horario | null = null;
+  fechaOriginal = '';
+  sesionesEnFechaOriginal: Horario[] = [];
 
   sedeFiltro: ClaveSede = 'TODAS';
   salonFiltro = 'TODOS';
@@ -141,10 +175,35 @@ export class RegistroReprogramacionComponent implements OnInit {
   estado: EstadoEnvio = 'idle';
   mensaje = '';
 
+  // ===== MODAL DE RECUPERACIÓN RÁPIDA DESDE LA TABLA SEMANAL =====
+  modalRapidoAbierto = false;
+  modalSemanaAcademica = 14;
+  modalDiaClave = 'MONDAY';
+  modalFecha = '';
+  modalHoraInicio = '07:00';
+  modalHoraFin = '08:30';
+  modalDocenteCodigo = '';
+  modalHorariosDocente: Horario[] = [];
+  modalCargandoHorarios = false;
+  modalSesionClave = '';
+  modalSesionSeleccionada: Horario | null = null;
+  modalSalonSeleccionado = '';
+  modalSalonesBackend: string[] | null = null;
+  modalCargandoSalones = false;
+  modalAsistencia: DisponibilidadPresencial | null = null;
+  modalCargandoAsistencia = false;
+  modalMotivo = '';
+  modalEstado: EstadoEnvio = 'idle';
+  modalMensaje = '';
+  modalConfirmada: Reprogramacion | null = null;
+  modalCodigoSolicitud = '';
+
   constructor(
     private horarioService: HorarioService,
     private docenteService: DocenteService,
     private horarioPresencialService: HorarioPresencialService,
+    private coordinadorService: CoordinadorService,
+    private pdfExportService: PdfExportService,
     private router: Router,
     private location: Location,
     private cdr: ChangeDetectorRef
@@ -200,12 +259,19 @@ export class RegistroReprogramacionComponent implements OnInit {
       this.modelo.horaFin = '10:15';
     }
 
+    if (sesion.carrera) {
+      this.carreraSeleccionada = sesion.carrera;
+    }
+
     forkJoin({
       docentes: this.docenteService.listar().pipe(catchError(() => of([] as Docente[]))),
       horarios: this.horarioService.listarTodos().pipe(catchError(() => of([] as Horario[]))),
       reprogramaciones: this.horarioService.listarTodasReprogramaciones().pipe(catchError(() => of([] as Reprogramacion[]))),
-      aulasExcel: this.horarioPresencialService.listarAulas().pipe(catchError(() => of([] as AulaAforo[])))
-    }).subscribe(({ docentes, horarios, reprogramaciones, aulasExcel }) => {
+      aulasExcel: this.horarioPresencialService.listarAulas().pipe(catchError(() => of([] as AulaAforo[]))),
+      salonesDetalle: this.horarioPresencialService.listarSalones().pipe(catchError(() => of([] as SalonDetalle[]))),
+      coordinadores: this.coordinadorService.listarCoordinadores().pipe(catchError(() => of([] as Coordinador[])))
+    }).subscribe(({ docentes, horarios, reprogramaciones, aulasExcel, salonesDetalle, coordinadores }) => {
+      this.coordinadoresCatalogo = coordinadores;
       this.docentesCatalogo = docentes.filter(d => !d.codigo.toUpperCase().startsWith('COORD'));
       this.horariosCatalogo = horarios;
       this.reprogramacionesCatalogo = reprogramaciones;
@@ -236,6 +302,13 @@ export class RegistroReprogramacionComponent implements OnInit {
           }
         }
       }
+      const detMap: Record<string, SalonDetalle> = {};
+      for (const sd of salonesDetalle) {
+        if (sd.codigoAula) {
+          detMap[sd.codigoAula.toUpperCase()] = sd;
+        }
+      }
+      this.salonesDetalleMap = detMap;
       this.aulasAforoMap = aforoMap;
       this.aulasExcelSet = excelSet;
       this.salonesCatalogo = [...aulas].sort();
@@ -248,9 +321,258 @@ export class RegistroReprogramacionComponent implements OnInit {
     });
   }
 
-  // ===== VALIDACIONES VISUALES (Rango horario, Aula/Sede, Aforo e Intervalo 15 min) =====
+  // ===== VALIDACIONES VISUALES (Modalidad, Rango horario, Aula/Sede, Aforo e Intervalo 15 min) =====
+
+  get esModalidadRemota(): boolean {
+    return normalizarModalidad(this.modelo.modalidad) === 'REMOTO';
+  }
+
+  get esSesionVirtual(): boolean {
+    return esAulaVirtual(this.sesionSeleccionada?.aula)
+      || esAulaVirtual(this.modelo.aula)
+      || this.esModalidadRemota;
+  }
+
+  esVirtualAula(aula?: string | null): boolean {
+    return esAulaVirtual(aula);
+  }
+
+  claveSesion(h: Horario): string {
+    return h.id != null
+      ? `ID:${h.id}`
+      : `${h.curso}|${h.seccion ?? ''}|${h.dia}|${this.hora(h.horaInicio)}|${this.tipoSalonDeHorario(h)}`;
+  }
+
+  tipoSalonDeHorario(h?: Horario | null): 'TEORIA' | 'PRACTICA' {
+    if (!h) return 'TEORIA';
+    if (h.tipoSalon === 'PRACTICA') return 'PRACTICA';
+    if (h.tipoSalon === 'TEORIA') return 'TEORIA';
+    return clasificarTipoSalon(h.tipoClase);
+  }
+
+  etiquetaOpcionSesion(h: Horario): string {
+    const tipo = this.tipoSalonDeHorario(h) === 'PRACTICA' ? 'PRÁCTICA' : 'TEORÍA';
+    const sec = h.seccion ? ` — Sección ${h.seccion}` : '';
+    const mod = etiquetaModalidad(h.modalidad);
+    return `${h.curso}${sec} | ${this.diaEs(h.dia)} ${this.hora(h.horaInicio)}-${this.hora(h.horaFin)} | ${tipo} (${mod})`;
+  }
+
+  etiquetaModalidadTexto(modalidad?: string | null): string {
+    return etiquetaModalidad(modalidad);
+  }
+
+  get inscritosRequeridos(): number {
+    return this.sesionSeleccionada?.inscritos
+      ?? this.disponibilidadPresencial?.totalEstudiantes
+      ?? this.cursoSeleccionadoInfo?.inscritos
+      ?? 0;
+  }
+
+  get tipoSalonRequerido(): 'TEORIA' | 'PRACTICA' {
+    if (this.sesionSeleccionada) {
+      return this.tipoSalonDeHorario(this.sesionSeleccionada);
+    }
+    return this.modelo.tipoSalon === 'PRACTICA' ? 'PRACTICA' : 'TEORIA';
+  }
+
+  get salonesCompatiblesCatalogo(): string[] {
+    if (this.esSesionVirtual) {
+      return this.salonesCatalogo.filter(s => s.toUpperCase().startsWith('AV'));
+    }
+    const tipoReq = this.tipoSalonRequerido;
+    const minInscritos = this.inscritosRequeridos;
+    return this.salonesCatalogo.filter(s => !esAulaVirtual(s) && this.esSalonCompatible(s, tipoReq, minInscritos));
+  }
+
+  get salonesDisponiblesCompatibles(): string[] {
+    if (this.esSesionVirtual) {
+      return this.salonesCatalogo.filter(s => s.toUpperCase().startsWith('AV'));
+    }
+    const tipoReq = this.tipoSalonRequerido;
+    const minInscritos = this.inscritosRequeridos;
+    return this.salonesDisponiblesEnFranja.filter(s => !esAulaVirtual(s) && this.esSalonCompatible(s, tipoReq, minInscritos));
+  }
+
+  esSalonCompatible(aula: string, tipoReq: 'TEORIA' | 'PRACTICA', minInscritos: number): boolean {
+    const cod = (aula ?? '').trim().toUpperCase();
+    if (!cod || cod === 'REMOTO' || cod === 'VIRTUAL') return false;
+    const det = this.salonesDetalleMap[cod];
+    if (det) {
+      if (det.tipoSalon && det.tipoSalon.toUpperCase() !== tipoReq) {
+        return false;
+      }
+      if (minInscritos > 0 && det.aforo != null && det.aforo < minInscritos) {
+        return false;
+      }
+      return true;
+    }
+    const aforo = this.aulasAforoMap[cod];
+    if (minInscritos > 0 && aforo != null && aforo < minInscritos) {
+      return false;
+    }
+    return true;
+  }
+
+  get opcionesClasePerdida(): OpcionClasePerdida[] {
+    if (!this.horariosDocente.length) return [];
+    const cursoSel = (this.sesionSeleccionada?.curso ?? this.modelo.curso ?? '').trim().toLowerCase();
+    const sesionesCurso = cursoSel
+      ? this.horariosDocente.filter(h => (h.curso ?? '').trim().toLowerCase() === cursoSel)
+      : this.horariosDocente;
+    const base = sesionesCurso.length ? sesionesCurso : this.horariosDocente;
+    const semActual = this.calcularSemanaAcademicaDeFecha(this.modelo.fecha || this.proximaFechaParaDia('MONDAY'));
+    const semanas = [...new Set([Math.max(1, semActual - 1), semActual, Math.min(18, semActual + 1)])];
+
+    const opciones: OpcionClasePerdida[] = [];
+    for (const sem of semanas) {
+      for (const h of base) {
+        const fechaIso = this.fechaDeSemanaYDia(sem, h.dia);
+        const tipoDet = h.tipoClase || (this.tipoSalonDeHorario(h) === 'PRACTICA' ? 'Práctica Presencial' : 'Teoría Presencial');
+        const semPad = String(sem).padStart(2, '0');
+        opciones.push({
+          clave: `${sem}|${this.claveSesion(h)}`,
+          semana: sem,
+          fechaIso,
+          etiqueta: `Semana ${semPad} · ${this.diaEs(h.dia)} ${this.hora(h.horaInicio)} - ${this.hora(h.horaFin)} (${this.fechaEs(fechaIso)}) — ${tipoDet}`,
+          horario: h
+        });
+      }
+    }
+    return opciones;
+  }
+
+  onClasePerdidaChange(clave: string): void {
+    this.clasePerdidaClave = clave;
+    const op = this.opcionesClasePerdida.find(o => o.clave === clave);
+    if (!op) return;
+    this.fechaOriginal = op.fechaIso;
+    this.modelo.fechaOriginal = op.fechaIso;
+    this.aplicarSesionOrigen(op.horario);
+  }
+
+  calcularSemanaAcademicaDeFecha(fecha?: string): number {
+    if (!fecha) return 14;
+    const [y, m, d] = fecha.split('-').map(Number);
+    if (!y || !m || !d) return 14;
+    const inicio = new Date(2026, 7, 24); // Lunes 24 Ago 2026 (Semana 1)
+    const target = new Date(y, m - 1, d);
+    const diffDias = Math.floor((target.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
+    const sem = Math.floor(diffDias / 7) + 1;
+    return Math.max(1, Math.min(18, sem));
+  }
+
+  fechaDeSemanaYDia(semana: number, diaClave: string): string {
+    const semClamped = Math.max(1, Math.min(18, Number(semana) || 1));
+    const offsetDias: Record<string, number> = {
+      MONDAY: 0, TUESDAY: 1, WEDNESDAY: 2, THURSDAY: 3, FRIDAY: 4, SATURDAY: 5, SUNDAY: 6
+    };
+    const inicio = new Date(2026, 7, 24);
+    const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + (semClamped - 1) * 7 + (offsetDias[diaClave] ?? 0));
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  porcentajeCargaDocente(): number {
+    if (!this.resumenCargaDocente || this.resumenCargaDocente.horasMaximas <= 0) return 0;
+    return Math.min(100, Math.round((this.resumenCargaDocente.cargaTotal * 100) / this.resumenCargaDocente.horasMaximas));
+  }
+
+  onSesionOrigenChange(clave: string): void {
+    this.sesionOrigenId = clave;
+    const encontrada = this.horariosDocente.find(h => this.claveSesion(h) === clave) ?? null;
+    this.aplicarSesionOrigen(encontrada);
+  }
+
+  onFechaOriginalChange(): void {
+    this.modelo.fechaOriginal = this.fechaOriginal || undefined;
+    const dia = this.diaDeFecha(this.fechaOriginal);
+    if (!dia || !this.horariosDocente.length) {
+      this.sesionesEnFechaOriginal = [];
+      return;
+    }
+    const coincidencias = this.horariosDocente.filter(h => h.dia === dia);
+    this.sesionesEnFechaOriginal = coincidencias;
+    if (coincidencias.length >= 1) {
+      this.aplicarSesionOrigen(coincidencias[0]);
+    }
+  }
+
+  seleccionarSesionDeFechaOriginal(h: Horario): void {
+    this.aplicarSesionOrigen(h);
+  }
+
+  private aplicarSesionOrigen(h: Horario | null): void {
+    this.sesionSeleccionada = h;
+    this.sesionOrigenId = h ? this.claveSesion(h) : '';
+    this.disponibilidadPresencial = null;
+
+    if (!h) {
+      this.modelo.horarioOrigenId = undefined;
+      this.modelo.codCurso = undefined;
+      this.modelo.curso = '';
+      this.modelo.seccion = undefined;
+      this.guardarBorrador();
+      return;
+    }
+
+    const mod = normalizarModalidad(h.modalidad);
+    const tipoSalon = this.tipoSalonDeHorario(h);
+    const tipoClase = h.tipoClase?.trim()
+      || (tipoSalon === 'PRACTICA'
+        ? (mod === 'REMOTO' ? 'Práctica Remoto' : 'Práctica Presencial')
+        : (mod === 'REMOTO' ? 'Teoría Remoto' : 'Teoría Presencial'));
+
+    this.modelo.horarioOrigenId = h.id;
+    this.modelo.codCurso = h.codCurso;
+    this.modelo.curso = h.curso;
+    this.modelo.seccion = h.seccion;
+    this.modelo.modalidad = mod;
+    this.modelo.tipoSalon = tipoSalon;
+    this.modelo.tipoClase = tipoClase;
+    this.modelo.cantidadAlumnos = h.inscritos;
+    this.modelo.aforoSalon = h.aforo;
+
+    const sesionEsVirtual = esAulaVirtual(h.aula) || mod === 'REMOTO';
+    this.modelo.esAulaVirtual = sesionEsVirtual;
+
+    if (sesionEsVirtual) {
+      this.modelo.aula = esAulaVirtual(h.aula) ? (h.aula ?? '').trim().toUpperCase() : 'AV001';
+    } else if (this.modelo.aula && (esAulaVirtual(this.modelo.aula) || !this.esSalonCompatible(this.modelo.aula, tipoSalon, h.inscritos ?? 0))) {
+      this.modelo.aula = h.aula && !esAulaVirtual(h.aula) && this.esSalonCompatible(h.aula, tipoSalon, h.inscritos ?? 0) ? h.aula : '';
+    } else if (!this.modelo.aula && h.aula) {
+      this.modelo.aula = h.aula;
+    }
+
+    this.guardarBorrador();
+    if (this.modelo.docenteCodigo && this.modelo.curso) {
+      this.cargarRecomendaciones();
+    }
+  }
+
+  onModalidadChange(): void {
+    if (this.esModalidadRemota) {
+      this.modelo.aula = 'REMOTO';
+    } else if ((this.modelo.aula ?? '').trim().toUpperCase() === 'REMOTO' || (this.modelo.aula ?? '').trim().toUpperCase() === 'VIRTUAL') {
+      this.modelo.aula = '';
+    }
+    this.guardarBorrador();
+  }
+
+  get salonDetalleActual(): SalonDetalle | null {
+    const cod = (this.modelo.aula ?? '').trim().toUpperCase();
+    return cod ? this.salonesDetalleMap[cod] ?? null : null;
+  }
 
   get alertaAula(): string {
+    if (this.esSesionVirtual) {
+      const cod = (this.modelo.aula ?? '').trim().toUpperCase();
+      if (cod && !esAulaVirtual(cod)) {
+        return `Esta sesión es una Clase Virtual: seleccione un aula virtual (código AV..., ej. AV063, AV254).`;
+      }
+      return '';
+    }
     return validarAulaUtp(this.modelo.aula, false, this.aulasExcelSet);
   }
 
@@ -264,10 +586,13 @@ export class RegistroReprogramacionComponent implements OnInit {
   }
 
   get alertaCapacidadSalon(): string {
+    if (this.esSesionVirtual) {
+      return '';
+    }
     const aforo = this.aforoSalonActual;
-    const inscritos = this.disponibilidadPresencial?.totalEstudiantes ?? 0;
+    const inscritos = this.disponibilidadPresencial?.totalEstudiantes ?? this.cursoSeleccionadoInfo?.inscritos ?? 0;
     if (aforo !== null && inscritos > aforo) {
-      return `Capacidad insuficiente en el salón ${(this.modelo.aula ?? '').trim().toUpperCase()}: aforo máximo ${aforo} alumnos, pero el curso tiene ${inscritos} inscritos (INSCRITOS > AFORO).`;
+      return `Capacidad excedida en el salón ${(this.modelo.aula ?? '').trim().toUpperCase()}: ${inscritos} alumnos inscritos superan el aforo máximo de ${aforo}.`;
     }
     return '';
   }
@@ -344,12 +669,6 @@ export class RegistroReprogramacionComponent implements OnInit {
       const sFin = this.aMinutos(s.hf);
       if (ini < sFin && fin > sIni) {
         return `Cruce directo detectado: el docente ya dicta "${s.curso}" de ${this.hora(s.hi)} a ${this.hora(s.hf)}.`;
-      }
-      const gapAntes = ini >= sFin ? ini - sFin : Number.POSITIVE_INFINITY;
-      const gapDespues = sIni >= fin ? sIni - fin : Number.POSITIVE_INFINITY;
-      const gapMin = Math.min(gapAntes, gapDespues);
-      if (gapMin < this.INTERVALO_MINUTOS) {
-        return `Intervalo de traslado insuficiente (${gapMin} min): se requieren al menos ${this.INTERVALO_MINUTOS} minutos entre "${s.curso}" (${this.hora(s.hi)}–${this.hora(s.hf)}) y la nueva sesión.`;
       }
     }
 
@@ -434,6 +753,12 @@ export class RegistroReprogramacionComponent implements OnInit {
     this.modelo.aula = op.aulaSugerida;
     this.guardarBorrador();
     this.verificarDisponibilidad();
+  }
+
+  get coordinadorDeCarrera(): Coordinador | null {
+    const carrera = this.carreraSeleccionada.trim().toLowerCase();
+    if (!carrera) return null;
+    return this.coordinadoresCatalogo.find(c => c.carrera.trim().toLowerCase() === carrera) ?? null;
   }
 
   get docenteSeleccionado(): Docente | null {
@@ -561,15 +886,341 @@ export class RegistroReprogramacionComponent implements OnInit {
   }
 
   seleccionarBloqueDisponible(dia: string, franja: FranjaHoraria, salon: string): void {
-    if (!salon) {
+    this.abrirModalRapido(dia, franja, salon);
+  }
+
+  // ===== LÓGICA DEL MODAL DE RECUPERACIÓN RÁPIDA =====
+
+  get modalDiaEs(): string {
+    return DIAS_ES[this.modalDiaClave] ?? this.modalDiaClave;
+  }
+
+  get modalEsVirtual(): boolean {
+    if (!this.modalSesionSeleccionada) return false;
+    return esAulaVirtual(this.modalSesionSeleccionada.aula)
+      || normalizarModalidad(this.modalSesionSeleccionada.modalidad) === 'REMOTO';
+  }
+
+  get modalTipoSalon(): 'TEORIA' | 'PRACTICA' {
+    return this.tipoSalonDeHorario(this.modalSesionSeleccionada);
+  }
+
+  get modalInscritos(): number {
+    return this.modalSesionSeleccionada?.inscritos ?? 0;
+  }
+
+  get salonesModalDisponibles(): string[] {
+    if (this.modalEsVirtual) {
+      const base = this.modalSalonesBackend && this.modalSalonesBackend.length
+        ? this.modalSalonesBackend
+        : this.salonesCatalogo.filter(s => s.toUpperCase().startsWith('AV'));
+      const origen = (this.modalSesionSeleccionada?.aula ?? '').trim().toUpperCase();
+      if (origen && origen.startsWith('AV')) {
+        return [origen, ...base.filter(a => a !== origen)].slice(0, 18);
+      }
+      return base.slice(0, 18);
+    }
+
+    const ocupadosLocal = new Set(
+      this.obtenerOcupaciones(this.modalDiaClave, this.modalHoraInicio, this.modalHoraFin, this.modalFecha)
+        .map(o => o.aula)
+    );
+
+    if (this.modalSalonesBackend !== null) {
+      const filtradosSede = this.modalSalonesBackend
+        .filter(s => !ocupadosLocal.has(s))
+        .filter(s => perteneceASede(s, this.sedeFiltro));
+      if (filtradosSede.length > 0 || this.sedeFiltro === 'TODAS') {
+        return filtradosSede.slice(0, 18);
+      }
+      return this.modalSalonesBackend.filter(s => !ocupadosLocal.has(s)).slice(0, 18);
+    }
+
+    const tipoReq = this.modalTipoSalon;
+    const minInscritos = this.modalInscritos;
+
+    return this.salonesCatalogo
+      .filter(s => !esAulaVirtual(s))
+      .filter(s => perteneceASede(s, this.sedeFiltro))
+      .filter(s => !ocupadosLocal.has(s))
+      .filter(s => !this.modalSesionSeleccionada || this.esSalonCompatible(s, tipoReq, minInscritos))
+      .slice(0, 18);
+  }
+
+  get modalPuedeConfirmar(): boolean {
+    return Boolean(
+      this.modalDocenteCodigo.trim() &&
+      this.modalSesionSeleccionada &&
+      this.modalFecha &&
+      this.modalHoraInicio &&
+      this.modalHoraFin &&
+      this.modalSalonSeleccionado &&
+      this.modalEstado !== 'enviando'
+    );
+  }
+
+  abrirModalRapido(dia: string, franja: FranjaHoraria, salonInicial?: string): void {
+    this.modalRapidoAbierto = true;
+    this.modalDiaClave = dia;
+    this.modalFecha = this.proximaFechaParaDia(dia);
+    this.modalSemanaAcademica = this.calcularSemanaAcademicaDeFecha(this.modalFecha);
+    this.modalHoraInicio = franja.inicio;
+    this.modalHoraFin = franja.fin;
+    this.modalMotivo = this.modelo.motivo || this.motivosCatalogo[0];
+    this.modalEstado = 'idle';
+    this.modalMensaje = '';
+    this.modalConfirmada = null;
+    this.modalCodigoSolicitud = '';
+    this.modalSalonesBackend = null;
+    this.modalAsistencia = null;
+    this.modalSalonSeleccionado = salonInicial ? salonInicial.trim().toUpperCase() : '';
+
+    const docActual = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
+    this.modalDocenteCodigo = docActual;
+
+    if (docActual && this.horariosDocente.length > 0) {
+      this.modalHorariosDocente = [...this.horariosDocente];
+      const sesionPref = this.sesionSeleccionada ?? this.horariosDocente[0];
+      this.seleccionarSesionModal(sesionPref, salonInicial);
+    } else if (docActual) {
+      this.cargarHorariosModal(salonInicial);
+    } else {
+      this.modalHorariosDocente = [];
+      this.modalSesionSeleccionada = null;
+      this.modalSesionClave = '';
+      this.asegurarSalonModal(salonInicial);
+    }
+    this.cdr.markForCheck();
+  }
+
+  cerrarModalRapido(): void {
+    this.modalRapidoAbierto = false;
+    this.cdr.markForCheck();
+  }
+
+  onModalSemanaChange(): void {
+    this.modalFecha = this.fechaDeSemanaYDia(this.modalSemanaAcademica, this.modalDiaClave);
+    this.modalEstado = 'idle';
+    this.modalMensaje = '';
+    this.asegurarSalonModal(this.modalSalonSeleccionado);
+    this.consultarAsistenciaModal();
+  }
+
+  onModalFechaChange(): void {
+    const nuevoDia = this.diaDeFecha(this.modalFecha);
+    if (nuevoDia) {
+      this.modalDiaClave = nuevoDia;
+    }
+    this.modalSemanaAcademica = this.calcularSemanaAcademicaDeFecha(this.modalFecha);
+    this.modalEstado = 'idle';
+    this.modalMensaje = '';
+    this.asegurarSalonModal(this.modalSalonSeleccionado);
+    this.consultarAsistenciaModal();
+  }
+
+  onModalDocenteChange(): void {
+    const cod = (this.modalDocenteCodigo ?? '').trim().toUpperCase();
+    this.modalDocenteCodigo = cod;
+    this.modalEstado = 'idle';
+    this.modalMensaje = '';
+    if (cod && this.docentesMap[cod]) {
+      this.cargarHorariosModal(this.modalSalonSeleccionado);
+    } else if (!cod) {
+      this.modalHorariosDocente = [];
+      this.modalSesionSeleccionada = null;
+      this.modalSesionClave = '';
+    }
+  }
+
+  cargarHorariosModal(salonPreferido?: string): void {
+    const cod = (this.modalDocenteCodigo ?? '').trim().toUpperCase();
+    if (!cod) return;
+    this.modalCargandoHorarios = true;
+    this.horarioService.horariosDocente(cod).pipe(catchError(() => of([] as Horario[]))).subscribe(hs => {
+      this.modalCargandoHorarios = false;
+      this.modalHorariosDocente = hs;
+      this.seleccionarSesionModal(hs.length > 0 ? hs[0] : null, salonPreferido);
+      this.cdr.markForCheck();
+    });
+  }
+
+  onModalSesionChange(clave: string): void {
+    const encontrada = this.modalHorariosDocente.find(h => this.claveSesion(h) === clave) ?? null;
+    this.seleccionarSesionModal(encontrada, this.modalSalonSeleccionado);
+  }
+
+  seleccionarSesionModal(h: Horario | null, salonPreferido?: string): void {
+    this.modalSesionSeleccionada = h;
+    this.modalSesionClave = h ? this.claveSesion(h) : '';
+    this.modalEstado = 'idle';
+    this.modalMensaje = '';
+    this.asegurarSalonModal(salonPreferido);
+    this.consultarAsistenciaModal();
+  }
+
+  consultarAsistenciaModal(): void {
+    const sel = this.modalSesionSeleccionada;
+    if (!this.modalRapidoAbierto || !sel || !this.modalFecha || !this.modalHoraInicio || !this.modalHoraFin) {
+      this.modalAsistencia = null;
       return;
     }
-    this.modelo.aula = salon;
-    this.modelo.horaInicio = franja.inicio;
-    this.modelo.horaFin = franja.fin;
-    this.modelo.fecha = this.proximaFechaParaDia(dia);
-    this.disponibilidadPresencial = null;
-    this.guardarBorrador();
+    this.modalCargandoAsistencia = true;
+    this.horarioService.obtenerAsistenciaEstimada({
+      codCurso: sel.codCurso,
+      seccion: sel.seccion,
+      curso: sel.curso,
+      fecha: this.modalFecha,
+      horaInicio: this.modalHoraInicio,
+      horaFin: this.modalHoraFin
+    }).pipe(catchError(() => of(null))).subscribe(res => {
+      this.modalCargandoAsistencia = false;
+      this.modalAsistencia = res;
+      this.cdr.markForCheck();
+    });
+  }
+
+  private asegurarSalonModal(salonPreferido?: string): void {
+    const disponibles = this.salonesModalDisponibles;
+    const pref = (salonPreferido ?? '').trim().toUpperCase();
+    if (pref && disponibles.includes(pref)) {
+      this.modalSalonSeleccionado = pref;
+    } else {
+      this.modalSalonSeleccionado = disponibles.length > 0 ? disponibles[0] : '';
+    }
+    this.consultarSalonesLibresModal(salonPreferido);
+  }
+
+  private consultarSalonesLibresModal(salonPreferido?: string): void {
+    if (!this.modalRapidoAbierto || !this.modalDiaClave || !this.modalHoraInicio || !this.modalHoraFin) {
+      return;
+    }
+    this.modalCargandoSalones = true;
+    this.horarioPresencialService.listarAulasLibres({
+      dia: this.modalDiaClave,
+      horaInicio: this.modalHoraInicio,
+      horaFin: this.modalHoraFin,
+      inscritos: this.modalInscritos,
+      tipoSalon: this.modalEsVirtual ? '' : this.modalTipoSalon,
+      virtual: this.modalEsVirtual
+    }).pipe(catchError(() => of(null))).subscribe(lista => {
+      this.modalCargandoSalones = false;
+      if (lista) {
+        this.modalSalonesBackend = lista.map(a => a.clase.trim().toUpperCase());
+        const disp = this.salonesModalDisponibles;
+        const pref = (salonPreferido ?? this.modalSalonSeleccionado ?? '').trim().toUpperCase();
+        if (pref && disp.includes(pref)) {
+          this.modalSalonSeleccionado = pref;
+        } else {
+          this.modalSalonSeleccionado = disp.length > 0 ? disp[0] : '';
+        }
+      }
+      this.cdr.markForCheck();
+    });
+  }
+
+  confirmarModalRapido(): void {
+    if (!this.modalPuedeConfirmar || !this.modalSesionSeleccionada) {
+      return;
+    }
+    const sel = this.modalSesionSeleccionada;
+    const mod = normalizarModalidad(sel.modalidad);
+    const esVirt = this.modalEsVirtual;
+    const tipoSalon = this.modalTipoSalon;
+    const tipoClase = sel.tipoClase?.trim()
+      || (tipoSalon === 'PRACTICA'
+        ? (esVirt ? 'Práctica Remoto' : 'Práctica Presencial')
+        : (esVirt ? 'Teoría Remoto' : 'Teoría Presencial'));
+    const aulaElegida = this.modalSalonSeleccionado.trim().toUpperCase();
+    const aforoSalon = esVirt ? undefined : (this.aforoDeSalon(aulaElegida) ?? sel.aforo);
+
+    const payload: Reprogramacion = {
+      ...(sel.id != null ? { horarioOrigenId: sel.id } : {}),
+      docenteCodigo: this.modalDocenteCodigo.trim().toUpperCase(),
+      ...(sel.codCurso ? { codCurso: sel.codCurso } : {}),
+      curso: sel.curso,
+      ...(sel.seccion ? { seccion: sel.seccion } : {}),
+      fecha: this.modalFecha,
+      semanaAcademica: this.modalSemanaAcademica,
+      horaInicio: this.normalizarHora(this.modalHoraInicio),
+      horaFin: this.normalizarHora(this.modalHoraFin),
+      modalidad: mod,
+      esAulaVirtual: esVirt,
+      tipoSalon,
+      tipoClase,
+      ...(sel.inscritos != null ? { cantidadAlumnos: sel.inscritos } : {}),
+      ...(aforoSalon != null ? { aforoSalon } : {}),
+      motivo: (this.modalMotivo ?? '').trim() || this.motivosCatalogo[0],
+      aula: aulaElegida
+    };
+
+    this.modalEstado = 'enviando';
+    this.modalMensaje = '';
+
+    this.horarioService.reprogramar(payload).subscribe({
+      next: texto => {
+        this.modalEstado = 'ok';
+        this.modalMensaje = texto || 'Recuperación confirmada sin cruces.';
+        this.modalConfirmada = payload;
+        this.modalCodigoSolicitud = `#REP-2026-${String(Math.floor(1000 + Math.random() * 8999))}`;
+        this.horarioService.setUltimaReprogramacion(payload);
+        // Actualización reactiva inmediata de la tabla semanal de fondo y carga del docente
+        this.reprogramacionesCatalogo = [...this.reprogramacionesCatalogo, payload];
+        this.recargarReprogramaciones();
+        if (this.modalDocenteCodigo) {
+          this.horarioService.obtenerCargaDocente(this.modalDocenteCodigo).pipe(catchError(() => of(null))).subscribe(rc => {
+            this.resumenCargaDocente = rc;
+            this.cdr.markForCheck();
+          });
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err: HttpErrorResponse) => {
+        if (err.status === 400) {
+          this.modalEstado = 'conflicto';
+          this.modalMensaje = typeof err.error === 'string' && err.error
+            ? err.error
+            : 'Se detectó un cruce de horario del docente o estudiantes.';
+        } else {
+          this.modalEstado = 'error';
+          this.modalMensaje = err.status === 0
+            ? 'No se pudo conectar con el servidor (http://localhost:8082).'
+            : `Error inesperado del servidor (HTTP ${err.status}).`;
+        }
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  exportarPdfDesdeModal(): void {
+    const r = this.modalConfirmada;
+    if (!r) return;
+    const hoy = new Date();
+    const fechaEmision = `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`;
+    const tipo = r.tipoSalon === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA';
+
+    this.pdfExportService.exportarConstanciaRecuperacion({
+      codigoSolicitud: this.modalCodigoSolicitud || '#REP-2026-RAPIDA',
+      estado: 'CONFIRMADO',
+      fechaEmision,
+      docenteCodigo: r.docenteCodigo,
+      docenteNombre: this.nombreDocente(r.docenteCodigo),
+      codCurso: r.codCurso,
+      curso: r.curso,
+      seccion: r.seccion,
+      modalidad: etiquetaModalidad(r.modalidad),
+      tipoSalon: tipo,
+      tipoClase: r.tipoClase,
+      aulaAsignada: r.aula || 'Por asignar',
+      ubicacionAula: r.aula ? this.ubicacionAula(r.aula) : 'Entorno Virtual UTP',
+      cantidadAlumnos: r.cantidadAlumnos ?? null,
+      aforoSalon: r.aforoSalon ?? null,
+      porcentajeAsistencia: r.porcentajeAsistencia ?? null,
+      fechaRecuperacion: this.fechaEs(r.fecha),
+      horaInicio: this.hora(r.horaInicio),
+      horaFin: this.hora(r.horaFin),
+      motivo: r.motivo,
+      observacionCoordinador: 'Registrado desde Modal de Recuperación Rápida UTP'
+    });
   }
 
   onDocenteChange(): void {
@@ -608,21 +1259,38 @@ export class RegistroReprogramacionComponent implements OnInit {
     this.modelo.docenteCodigo = codigo;
     if (!codigo) {
       this.horariosDocente = [];
+      this.resumenCargaDocente = null;
+      this.sesionSeleccionada = null;
+      this.sesionOrigenId = '';
+      this.sesionesEnFechaOriginal = [];
       return;
     }
+    this.horarioService.obtenerCargaDocente(codigo).pipe(catchError(() => of(null))).subscribe(rc => {
+      this.resumenCargaDocente = rc;
+      this.cdr.markForCheck();
+    });
     this.horarioService.horariosDocente(codigo).subscribe({
       next: hs => {
         this.horariosDocente = hs;
-        if (preseleccionarCurso && !this.modelo.curso && hs.length > 0) {
-          this.modelo.curso = hs[0].curso;
-        }
-        if (this.modelo.docenteCodigo && this.modelo.curso) {
-          this.cargarRecomendaciones();
+        if (this.fechaOriginal) {
+          this.onFechaOriginalChange();
+        } else if (hs.length > 0) {
+          const matchCurso = this.modelo.curso
+            ? hs.find(h => h.curso?.toLowerCase() === this.modelo.curso.trim().toLowerCase())
+            : null;
+          if (matchCurso) {
+            this.aplicarSesionOrigen(matchCurso);
+          } else if (preseleccionarCurso || !this.sesionSeleccionada) {
+            this.aplicarSesionOrigen(hs[0]);
+          }
+        } else {
+          this.aplicarSesionOrigen(null);
         }
         this.cdr.markForCheck();
       },
       error: () => {
         this.horariosDocente = [];
+        this.aplicarSesionOrigen(null);
         this.cdr.markForCheck();
       }
     });
@@ -783,14 +1451,36 @@ export class RegistroReprogramacionComponent implements OnInit {
   }
 
   private construirPayload(): Reprogramacion {
-    const aulaLimpia = (this.modelo.aula ?? '').trim().toUpperCase();
+    const mod = normalizarModalidad(this.modelo.modalidad);
+    const esVirt = this.esSesionVirtual;
+    const aulaInput = (this.modelo.aula ?? '').trim().toUpperCase();
+    const aulaLimpia = esVirt ? (aulaInput || 'AV001') : aulaInput;
     const motivoLimpio = (this.modelo.motivo ?? '').trim() || this.motivosCatalogo[0];
+    const tipoSalon = this.modelo.tipoSalon === 'PRACTICA' ? 'PRACTICA' : 'TEORIA';
+    const tipoClase =
+      tipoSalon === 'PRACTICA'
+        ? (esVirt ? 'Práctica Remoto' : 'Práctica Presencial')
+        : (esVirt ? 'Teoría Remoto' : 'Teoría Presencial');
+    const cantidadAlumnos = this.disponibilidadPresencial?.totalEstudiantes ?? this.cursoSeleccionadoInfo?.inscritos;
+    const aforoSalon = esVirt ? undefined : (this.aforoSalonActual ?? this.cursoSeleccionadoInfo?.aforo);
+
     return {
+      ...(this.modelo.horarioOrigenId != null ? { horarioOrigenId: this.modelo.horarioOrigenId } : {}),
       docenteCodigo: this.modelo.docenteCodigo.trim().toUpperCase(),
+      ...(this.modelo.codCurso ? { codCurso: this.modelo.codCurso } : {}),
       curso: this.modelo.curso.trim(),
+      ...(this.modelo.seccion ? { seccion: this.modelo.seccion } : {}),
+      ...(this.fechaOriginal ? { fechaOriginal: this.fechaOriginal } : {}),
       fecha: this.modelo.fecha,
+      semanaAcademica: this.calcularSemanaAcademicaDeFecha(this.modelo.fecha),
       horaInicio: this.normalizarHora(this.modelo.horaInicio),
       horaFin: this.normalizarHora(this.modelo.horaFin),
+      modalidad: mod,
+      esAulaVirtual: esVirt,
+      tipoSalon,
+      tipoClase: this.modelo.tipoClase || tipoClase,
+      ...(cantidadAlumnos !== undefined ? { cantidadAlumnos } : {}),
+      ...(aforoSalon !== undefined ? { aforoSalon } : {}),
       motivo: motivoLimpio,
       ...(aulaLimpia ? { aula: aulaLimpia } : {})
     };
@@ -884,6 +1574,8 @@ export class RegistroReprogramacionComponent implements OnInit {
       horaInicio: '',
       horaFin: '',
       aula: '',
+      modalidad: 'PRESENCIAL',
+      tipoSalon: 'TEORIA',
       motivo: 'Feriado institucional'
     };
   }

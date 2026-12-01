@@ -86,12 +86,34 @@
         <p class="detalle">
           <span><b>Docente:</b> {{ reprogramacion.docenteCodigo }}{{ docente ? ' — ' + docente.nombres + ' ' + docente.apellidos : '' }}</span>
           <span class="sep">|</span>
-          <span><b>Curso:</b> {{ reprogramacion.curso }}</span>
+          <span><b>Curso Recuperado:</b> {{ cursoRecuperadoTexto(reprogramacion) }}</span>
+          <span class="sep">|</span>
+          <span>
+            <b>Tipo de Sesión Recuperada:</b>
+            <span class="badge"
+              [class.badge-teoria]="tipoSalonClave(reprogramacion) === 'TEORIA'"
+              [class.badge-practica]="tipoSalonClave(reprogramacion) === 'PRACTICA'">
+              {{ tipoSalonEtiqueta(reprogramacion) }}
+            </span>
+          </span>
+          <span class="sep">|</span>
+          <span><b>Modalidad:</b> {{ modalidadEtiqueta(reprogramacion.modalidad) }}</span>
           <span class="sep">|</span>
           <span><b>Fecha y horario:</b> {{ fechaFormateada }} · {{ hora(reprogramacion.horaInicio) }} – {{ hora(reprogramacion.horaFin) }}</span>
           @if (reprogramacion.aula) {
             <span class="sep">|</span>
-            <span><b>Salón:</b> {{ reprogramacion.aula }} ({{ ubicacionAula(reprogramacion.aula) }})</span>
+            <span>
+              <b>Entorno / Aula:</b>
+              <span class="badge"
+                [class.badge-virtual]="esVirtual(reprogramacion.aula)"
+                [class.badge-fisica]="!esVirtual(reprogramacion.aula)">
+                {{ esVirtual(reprogramacion.aula) ? '🖥 ' : '' }}{{ entornoAulaTexto(reprogramacion) }}
+              </span>
+              ({{ ubicacionAula(reprogramacion.aula) }})
+              @if (reprogramacion.cantidadAlumnos != null) {
+                · {{ reprogramacion.cantidadAlumnos }}{{ reprogramacion.aforoSalon ? ' / ' + reprogramacion.aforoSalon : '' }} alumnos
+              }
+            </span>
           }
         </p>
 
@@ -184,6 +206,9 @@
         <button type="button" class="btn btn-secondary" (click)="regresar()">← Regresar</button>
 
         <div class="step-footer-right">
+          @if (reprogramacion && estaConfirmada) {
+            <button type="button" class="btn btn-success" (click)="exportarPdf()">📄 Exportar Constancia en PDF</button>
+          }
           @if (reprogramacion) {
             <button type="button" class="btn btn-secondary" (click)="exportarCsv()">Exportar CSV</button>
             <button type="button" class="btn btn-secondary" (click)="imprimir()">Imprimir Constancia</button>

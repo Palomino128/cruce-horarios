@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { Horario } from '../models/horario.model';
 import { Reprogramacion } from '../models/reprogramacion.model';
+import { ResumenCargaDocente } from '../models/persona.model';
 
 export interface DisponibilidadPresencial {
   totalEstudiantes: number;
@@ -45,6 +46,7 @@ export interface SesionUsuario {
   codigo: string;
   nombres: string;
   apellidos: string;
+  carrera?: string;
 }
 
 export interface CursoPreseleccionado {
@@ -104,6 +106,32 @@ export class HorarioService {
 
   login(rol: RolUsuario, codigo: string, password: string): Observable<SesionUsuario> {
     return this.http.post<SesionUsuario>(`${this.authApi}/login`, { rol, codigo, password });
+  }
+
+  loginUnificado(codigo: string, password: string): Observable<SesionUsuario> {
+    return this.http.post<SesionUsuario>(`${this.authApi}/login`, { codigo, password });
+  }
+
+  obtenerCargaDocente(docenteCodigo: string): Observable<ResumenCargaDocente> {
+    return this.http.get<ResumenCargaDocente>(`${this.api}/carga-docente/${encodeURIComponent(docenteCodigo)}`);
+  }
+
+  obtenerAsistenciaEstimada(params: {
+    codCurso?: string;
+    seccion?: string;
+    curso?: string;
+    fecha: string;
+    horaInicio: string;
+    horaFin: string;
+  }): Observable<DisponibilidadPresencial> {
+    let hp = new HttpParams()
+      .set('fecha', params.fecha)
+      .set('horaInicio', params.horaInicio)
+      .set('horaFin', params.horaFin);
+    if (params.codCurso) hp = hp.set('codCurso', params.codCurso);
+    if (params.seccion) hp = hp.set('seccion', params.seccion);
+    if (params.curso) hp = hp.set('curso', params.curso);
+    return this.http.get<DisponibilidadPresencial>(`${this.api}/reprogramaciones/asistencia-estimada`, { params: hp });
   }
 
   setRolActivo(rol: RolUsuario): void {

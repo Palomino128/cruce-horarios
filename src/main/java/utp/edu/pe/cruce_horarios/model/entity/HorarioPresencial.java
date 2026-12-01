@@ -1,4 +1,4 @@
-package utp.edu.pe.cruce_horarios.model;
+package utp.edu.pe.cruce_horarios.model.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -6,6 +6,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import utp.edu.pe.cruce_horarios.model.enums.Modalidad;
+import utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase;
+
 import java.math.BigDecimal;
 import java.time.LocalTime;
 
@@ -16,6 +19,9 @@ public class HorarioPresencial {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "coordinador_codigo", length = 30, nullable = true)
+    private String coordinadorCodigo;
 
     @Column(name = "coordinador_curso", length = 150, nullable = true)
     private String coordinadorCurso;
@@ -50,6 +56,9 @@ public class HorarioPresencial {
     @Column(name = "tipo_clase", length = 80, nullable = true)
     private String tipoClase;
 
+    @Column(name = "tipo_salon", length = 20)
+    private String tipoSalon;
+
     @Column(name = "aforo")
     private Integer aforo;
 
@@ -74,6 +83,9 @@ public class HorarioPresencial {
     @Column(name = "clase", length = 50)
     private String clase;
 
+    @Column(name = "es_aula_virtual")
+    private Boolean esAulaVirtual;
+
     @Column(name = "tiempo_traslado_min")
     private Integer tiempoTrasladoMin = 15;
 
@@ -81,6 +93,9 @@ public class HorarioPresencial {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
+    public String getCoordinadorCodigo() { return coordinadorCodigo; }
+    public void setCoordinadorCodigo(String coordinadorCodigo) { this.coordinadorCodigo = coordinadorCodigo; }
 
     public String getCoordinadorCurso() { return coordinadorCurso; }
     public void setCoordinadorCurso(String coordinadorCurso) { this.coordinadorCurso = coordinadorCurso; }
@@ -112,8 +127,22 @@ public class HorarioPresencial {
     public String getModalidad() { return modalidad; }
     public void setModalidad(String modalidad) { this.modalidad = modalidad; }
 
+    public Modalidad obtenerModalidadEnum() {
+        return Modalidad.fromTexto(modalidad);
+    }
+
     public String getTipoClase() { return tipoClase; }
-    public void setTipoClase(String tipoClase) { this.tipoClase = tipoClase; }
+    public void setTipoClase(String tipoClase) {
+        this.tipoClase = tipoClase;
+        this.tipoSalon = TipoSalonClase.fromTipoClase(tipoClase).name();
+    }
+
+    public String getTipoSalon() {
+        return tipoSalon != null && !tipoSalon.isBlank()
+                ? tipoSalon
+                : TipoSalonClase.fromTipoClase(tipoClase).name();
+    }
+    public void setTipoSalon(String tipoSalon) { this.tipoSalon = tipoSalon; }
 
     public Integer getAforo() { return aforo; }
     public void setAforo(Integer aforo) { this.aforo = aforo; }
@@ -138,6 +167,22 @@ public class HorarioPresencial {
 
     public String getClase() { return clase; }
     public void setClase(String clase) { this.clase = clase; }
+
+    public boolean getEsAulaVirtual() {
+        if (esAulaVirtual != null) {
+            return esAulaVirtual;
+        }
+        if (clase == null || clase.isBlank()) {
+            return false;
+        }
+        String u = clase.trim().toUpperCase();
+        return u.startsWith("AV") || "A0000".equals(u) || u.startsWith("TV");
+    }
+    public void setEsAulaVirtual(Boolean esAulaVirtual) { this.esAulaVirtual = esAulaVirtual; }
+
+    public String getEntornoClase() {
+        return getEsAulaVirtual() ? "Aula Virtual" : "Aula Física";
+    }
 
     public Integer getTiempoTrasladoMin() { return tiempoTrasladoMin; }
     public void setTiempoTrasladoMin(Integer tiempoTrasladoMin) { this.tiempoTrasladoMin = tiempoTrasladoMin; }

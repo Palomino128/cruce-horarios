@@ -6,10 +6,9 @@ import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { HorarioService } from '../../services/horario.service';
 import { DocenteService } from '../../services/docente.service';
-import { Docente } from '../../models/docente.model';
-import { Horario } from '../../models/horario.model';
-import { Reprogramacion } from '../../models/reprogramacion.model';
-import { etiquetaUbicacionAula } from '../../utils/sedes-utp.util';
+import { PdfExportService } from '../../services/pdf-export.service';
+import { Docente, Horario, Reprogramacion, clasificarTipoSalon, etiquetaModalidad } from '../../models';
+import { esAulaVirtual, etiquetaUbicacionAula } from '../../utils/sedes-utp.util';
 
 type EstadoCelda = 'libre' | 'ocupado' | 'nuevo' | 'cerrado';
 
@@ -71,10 +70,11 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
   constructor(
     private horarioService: HorarioService,
     private docenteService: DocenteService,
+    private pdfExportService: PdfExportService,
     private router: Router,
     private location: Location,
     private cdr: ChangeDetectorRef
-  ) {}
+  ) { }
 
   ngOnInit(): void {
     const sesion = this.horarioService.getSesionActiva();
@@ -254,8 +254,80 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
     this.mensajeAccion = `Constancia ${this.numeroSolicitud} exportada en formato CSV.`;
   }
 
+  esVirtual(aula?: string | null): boolean {
+    return esAulaVirtual(aula);
+  }
+
+  entornoAulaTexto(r?: Reprogramacion | null): string {
+    const aula = r?.aula || 'Por asignar';
+    return esAulaVirtual(aula)
+      ? `Aula Virtual (${aula})`
+      : `Aula Física (${aula})`;
+  }
+
   ubicacionAula(aula?: string): string {
     return etiquetaUbicacionAula(aula);
+  }
+
+  modalidadEtiqueta(modalidad?: string | null): string {
+    return etiquetaModalidad(modalidad);
+  }
+
+  tipoSalonClave(r?: Reprogramacion | null): 'TEORIA' | 'PRACTICA' {
+    if (!r) return 'TEORIA';
+    return r.tipoSalon === 'PRACTICA' || clasificarTipoSalon(r.tipoClase) === 'PRACTICA'
+      ? 'PRACTICA'
+      : 'TEORIA';
+  }
+
+  tipoSalonEtiqueta(r?: Reprogramacion | null): string {
+    const tipo = this.tipoSalonClave(r) === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA';
+    return r?.tipoClase ? `${tipo} (${r.tipoClase})` : tipo;
+  }
+
+  cursoRecuperadoTexto(r?: Reprogramacion | null): string {
+    if (!r) return '';
+    const cod = r.codCurso ? `${r.codCurso} - ` : '';
+    const sec = r.seccion ? ` (Sección ${r.seccion})` : '';
+    return `${cod}${r.curso}${sec}`;
+  }
+
+  exportarPdf(): void {
+    if (!this.reprogramacion) {
+      return;
+    }
+    const r = this.reprogramacion;
+    const docenteNombre = this.docente ? `${this.docente.nombres} ${this.docente.apellidos}` : r.docenteCodigo;
+    const tipo = this.tipoSalonClave(r) === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA';
+    const hoy = new Date();
+    const fechaEmision = `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`;
+
+    this.pdfExportService.exportarConstanciaRecuperacion({
+      codigoSolicitud: r.codigoSolicitud || this.numeroSolicitud,
+      estado: this.etiquetaEstado,
+      fechaEmision,
+      docenteCodigo: r.docenteCodigo,
+      docenteNombre,
+      codCurso: r.codCurso,
+      curso: r.curso,
+      seccion: r.seccion,
+      modalidad: this.modalidadEtiqueta(r.modalidad),
+      tipoSalon: tipo,
+      tipoClase: r.tipoClase,
+      aulaAsignada: r.aula || 'Por asignar',
+      ubicacionAula: r.aula && r.aula.toUpperCase() !== 'REMOTO' && r.aula.toUpperCase() !== 'VIRTUAL'
+        ? this.ubicacionAula(r.aula)
+        : 'Entorno Virtual UTP',
+      cantidadAlumnos: r.cantidadAlumnos ?? null,
+      aforoSalon: r.aforoSalon ?? null,
+      porcentajeAsistencia: r.porcentajeAsistencia ?? null,
+      fechaRecuperacion: this.fechaFormateada,
+      horaInicio: this.hora(r.horaInicio),
+      horaFin: this.hora(r.horaFin),
+      motivo: r.motivo,
+      observacionCoordinador: r.observacionCoordinador
+    });
+    this.mensajeAccion = `Constancia oficial ${r.codigoSolicitud || this.numeroSolicitud} exportada en PDF.`;
   }
 
   estadoCelda(dia: string, bloque: BloqueAcademico): EstadoCelda {
