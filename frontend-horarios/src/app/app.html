@@ -1,6 +1,23 @@
 <div class="app-shell">
   <app-navbar></app-navbar>
 
+  @if (authService.avisoSeguridad$ | async; as aviso) {
+    <div class="global-security-wrap no-print" role="alert">
+      <div
+        class="toast-banner global-security-banner"
+        [class.toast-warning]="aviso.tipo === 'warning'"
+        [class.toast-danger]="aviso.tipo === 'danger'">
+        <div>
+          <strong>{{ aviso.titulo }}</strong>
+          <span>{{ aviso.mensaje }}</span>
+        </div>
+        <button type="button" class="btn-close-toast" (click)="cerrarAvisoSeguridad()" aria-label="Cerrar aviso">
+          ✕
+        </button>
+      </div>
+    </div>
+  }
+
   <main class="main-content">
     <router-outlet></router-outlet>
   </main>

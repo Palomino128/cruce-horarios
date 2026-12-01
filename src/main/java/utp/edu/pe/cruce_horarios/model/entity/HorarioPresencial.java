@@ -77,7 +77,7 @@ public class HorarioPresencial {
     @Column(name = "hora_fin")
     private LocalTime horaFin;
 
-    @Column(name = "horas_prog")
+    @Column(name = "horas_prog", precision = 6, scale = 2)
     private BigDecimal horasProg;
 
     @Column(name = "clase", length = 50)
@@ -176,7 +176,7 @@ public class HorarioPresencial {
             return false;
         }
         String u = clase.trim().toUpperCase();
-        return u.startsWith("AV") || "A0000".equals(u) || u.startsWith("TV");
+        return u.startsWith("AV");
     }
     public void setEsAulaVirtual(Boolean esAulaVirtual) { this.esAulaVirtual = esAulaVirtual; }
 

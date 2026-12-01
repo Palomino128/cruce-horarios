@@ -13,9 +13,9 @@
       </div>
       <span
         class="badge"
-        [class.badge-success]="estaConfirmada"
-        [class.badge-danger]="estaRechazada"
-        [class.badge-info]="!estaConfirmada && !estaRechazada">
+        [class.badge-confirmada]="estaConfirmada"
+        [class.badge-rechazada]="estaRechazada"
+        [class.badge-pendiente]="!estaConfirmada && !estaRechazada">
         Estado: {{ etiquetaEstado }}
       </span>
     </header>
@@ -125,10 +125,10 @@
         }
       </div>
 
-      @if (esCoordinador && estaPendiente) {
+      @if (puedeGestionarReprogramacion && reprogramacion.id) {
         <div class="coord-decision no-print">
           <div class="decision-field">
-            <label for="obsCoord">Observación / Comentario de Coordinación de Ingeniería</label>
+            <label for="obsCoord">Observación / Comentario Académico</label>
             <input
               id="obsCoord"
               type="text"
@@ -136,11 +136,18 @@
               placeholder="Ej. Aprobado según directiva / Indicar motivo si se rechaza…" />
           </div>
           <div class="decision-actions">
-            <button type="button" class="btn btn-success" [disabled]="procesando" (click)="confirmarEnServidor()">
-              {{ procesando ? 'Procesando…' : '✔ Confirmar Oficialmente' }}
-            </button>
-            <button type="button" class="btn btn-danger" [disabled]="procesando" (click)="rechazarEnServidor()">
-              ✖ Rechazar Solicitud
+            @if (!estaConfirmada) {
+              <button type="button" class="btn btn-success" [disabled]="procesando" (click)="confirmarEnServidor()">
+                {{ procesando ? 'Procesando…' : '✔ Confirmar Oficialmente' }}
+              </button>
+            }
+            @if (!estaRechazada) {
+              <button type="button" class="btn btn-danger" [disabled]="procesando" (click)="rechazarEnServidor()">
+                ✖ Rechazar Solicitud
+              </button>
+            }
+            <button type="button" class="btn btn-secondary" [disabled]="procesando" (click)="eliminarEnServidor()">
+              🗑 Eliminar Reprogramación
             </button>
           </div>
         </div>

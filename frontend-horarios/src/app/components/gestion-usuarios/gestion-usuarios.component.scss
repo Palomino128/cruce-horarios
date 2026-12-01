@@ -491,3 +491,48 @@ table {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .section-header {
+    h2 {
+      font-size: 1.22rem;
+    }
+
+    .header-actions {
+      width: 100%;
+
+      .btn {
+        flex: 1;
+      }
+    }
+  }
+
+  .panel-box {
+    padding: 1rem;
+  }
+
+  .row-code {
+    flex-direction: column;
+    align-items: stretch;
+
+    .field {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .btn {
+      width: 100%;
+    }
+  }
+
+  .mini-table-block .mini-head {
+    input {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+
+  .nav-footer-card {
+    padding: 0.9rem 1rem;
+  }
+}

@@ -1,5 +1,6 @@
 package utp.edu.pe.cruce_horarios.model.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,6 +36,10 @@ public class Docente {
     @Enumerated(EnumType.STRING)
     @Column(name = "tipo_contrato", length = 30)
     private TipoContratoDocente tipoContrato = TipoContratoDocente.TIEMPO_PARCIAL;
+
+    @JsonIgnore
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
 
     public Docente() {}
 
@@ -93,4 +98,7 @@ public class Docente {
     public int getHorasMaximasSemanales() {
         return getTipoContrato().getHorasMaximas();
     }
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }

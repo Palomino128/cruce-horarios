@@ -1,95 +1,95 @@
-package utp.edu.pe.cruce_horarios.model.entity;
+package utp.edu.pe.cruce_horarios.model.dto;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import utp.edu.pe.cruce_horarios.model.entity.HorarioPresencial;
 import utp.edu.pe.cruce_horarios.model.enums.Modalidad;
 import utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase;
 
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 
-@Entity
-@Table(name = "horarios")
-public class Horario {
+/**
+ * DTO de lectura/escritura para exponer y recibir sesiones regulares
+ * mapeadas directamente desde/hacia {@link HorarioPresencial} sin entidad legacy.
+ */
+public class HorarioDTO {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(name = "docente_codigo", nullable = false, length = 50)
+    @NotBlank(message = "El código del docente es obligatorio.")
     private String docenteCodigo;
-
-    @Column(name = "cod_curso", length = 40)
     private String codCurso;
-
-    @Column(name = "curso", nullable = false, length = 150)
+    @NotBlank(message = "El curso es obligatorio.")
     private String curso;
-
-    @Column(name = "seccion", length = 30)
     private String seccion;
-
-    @Column(name = "horas_prog")
     private Integer horasProg;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "dia", nullable = false, length = 20)
+    @NotNull(message = "El día de la semana es obligatorio.")
     private DayOfWeek dia;
-
-    @Convert(converter = LocalTimeStringConverter.class)
-    @Column(name = "hora_inicio", nullable = false, length = 20)
+    @NotNull(message = "La hora de inicio es obligatoria.")
     private LocalTime horaInicio;
-
-    @Convert(converter = LocalTimeStringConverter.class)
-    @Column(name = "hora_fin", nullable = false, length = 20)
+    @NotNull(message = "La hora de fin es obligatoria.")
     private LocalTime horaFin;
-
-    @Column(name = "aula", length = 50)
     private String aula;
-
-    @Column(name = "modalidad", length = 40)
     private String modalidad = Modalidad.PRESENCIAL.name();
-
-    @Column(name = "tipo_clase", length = 80)
     private String tipoClase = "Teoría Presencial";
-
-    @Column(name = "tipo_salon", length = 20)
     private String tipoSalon = TipoSalonClase.TEORIA.name();
-
-    @Column(name = "inscritos")
     private Integer inscritos;
-
-    @Column(name = "aforo")
     private Integer aforo;
-
-    @Column(name = "carrera", length = 150)
     private String carrera;
-
-    @Column(name = "coordinador_codigo", length = 30)
     private String coordinadorCodigo;
-
-    @Column(name = "coordinador_nombre", length = 180)
     private String coordinadorNombre;
 
-    public Horario() {}
+    public HorarioDTO() {}
 
-    public Horario(String docenteCodigo, String curso, DayOfWeek dia, LocalTime horaInicio, LocalTime horaFin) {
-        this.docenteCodigo = docenteCodigo;
-        this.curso = curso;
-        this.dia = dia;
-        this.horaInicio = horaInicio;
-        this.horaFin = horaFin;
+    public static HorarioDTO fromPresencial(HorarioPresencial hp, DayOfWeek dia) {
+        if (hp == null) {
+            return null;
+        }
+        HorarioDTO dto = new HorarioDTO();
+        dto.setId(hp.getId());
+        dto.setDocenteCodigo(hp.getCodDocente());
+        dto.setCodCurso(hp.getCodCurso());
+        dto.setCurso(hp.getCurso());
+        dto.setSeccion(hp.getSeccion());
+        dto.setCarrera(hp.getCarrera());
+        dto.setCoordinadorCodigo(hp.getCoordinadorCodigo());
+        dto.setCoordinadorNombre(hp.getCoordinadorCurso());
+        dto.setDia(dia);
+        dto.setHoraInicio(hp.getHoraInicio());
+        dto.setHoraFin(hp.getHoraFin());
+        dto.setHorasProg(hp.getHorasProg() != null ? hp.getHorasProg().intValue() : null);
+        dto.setAula(hp.getClase());
+        dto.setModalidad(Modalidad.fromTexto(hp.getModalidad()).name());
+        dto.setTipoClase(hp.getTipoClase());
+        dto.setTipoSalon(hp.getTipoSalon());
+        dto.setInscritos(hp.getInscritos());
+        dto.setAforo(hp.getAforo());
+        return dto;
     }
 
-    public Horario(String docenteCodigo, String curso, DayOfWeek dia, LocalTime horaInicio, LocalTime horaFin, String aula) {
-        this(docenteCodigo, curso, dia, horaInicio, horaFin);
-        this.aula = aula;
+    public HorarioPresencial toPresencial(String diaClaseEs) {
+        HorarioPresencial hp = new HorarioPresencial();
+        hp.setId(this.id);
+        hp.setCodDocente(this.docenteCodigo);
+        hp.setCodCurso(this.codCurso != null && !this.codCurso.isBlank() ? this.codCurso : "CUR-REG");
+        hp.setCurso(this.curso);
+        hp.setSeccion(this.seccion);
+        hp.setCarrera(this.carrera);
+        hp.setCoordinadorCodigo(this.coordinadorCodigo);
+        hp.setCoordinadorCurso(this.coordinadorNombre);
+        hp.setDiaClase(diaClaseEs);
+        hp.setHoraInicio(this.horaInicio);
+        hp.setHoraFin(this.horaFin);
+        hp.setHorasProg(this.horasProg != null ? BigDecimal.valueOf(this.horasProg) : null);
+        hp.setClase(this.aula);
+        hp.setModalidad(Modalidad.fromTexto(this.modalidad).name());
+        hp.setTipoClase(this.tipoClase);
+        hp.setTipoSalon(this.tipoSalon != null ? this.tipoSalon : TipoSalonClase.fromTipoClase(this.tipoClase).name());
+        hp.setInscritos(this.inscritos);
+        hp.setAforo(this.aforo);
+        hp.setEsAulaVirtual(this.getEsAulaVirtual());
+        return hp;
     }
 
     public Long getId() { return id; }
@@ -127,8 +127,7 @@ public class Horario {
             return false;
         }
         String u = aula.trim().toUpperCase();
-        return u.startsWith("AV") || "A0000".equals(u) || u.startsWith("TV")
-                || "REMOTO".equals(u) || "VIRTUAL".equals(u);
+        return u.startsWith("AV") || "REMOTO".equals(u) || "VIRTUAL".equals(u);
     }
 
     public String getEntornoClase() {

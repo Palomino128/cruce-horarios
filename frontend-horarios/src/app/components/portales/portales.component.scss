@@ -239,3 +239,45 @@ $white: #FFFFFF;
     color: $secondary;
   }
 }
+
+@media (max-width: 768px) {
+  .hub-hero {
+    padding: 1.25rem 1.15rem;
+
+    h2 {
+      font-size: 1.28rem;
+    }
+
+    .hero-stats {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stat-box {
+      min-width: 0;
+    }
+  }
+
+  .flow-strip {
+    padding: 1rem;
+  }
+
+  .portal-banner {
+    padding: 1rem 1.1rem;
+
+    h2 {
+      font-size: 1.18rem;
+    }
+  }
+}
+
+@media (max-width: 540px) {
+  .hub-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hub-card {
+    padding: 1.15rem;
+  }
+}

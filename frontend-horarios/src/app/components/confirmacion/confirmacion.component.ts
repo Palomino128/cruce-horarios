@@ -1,9 +1,11 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Location } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { AuthService } from '../../services/auth.service';
 import { HorarioService } from '../../services/horario.service';
 import { DocenteService } from '../../services/docente.service';
 import { PdfExportService } from '../../services/pdf-export.service';
@@ -57,7 +59,7 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
   docente: Docente | null = null;
   horarios: Horario[] = [];
   puedeCrearNueva = false;
-  esCoordinador = false;
+  puedeGestionarReprogramacion = false;
 
   observacionInput = '';
   cargando = true;
@@ -65,9 +67,10 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
   mensajeAccion = '';
   errorAccion = '';
 
-  private sub?: Subscription;
+  private subs = new Subscription();
 
   constructor(
+    private authService: AuthService,
     private horarioService: HorarioService,
     private docenteService: DocenteService,
     private pdfExportService: PdfExportService,
@@ -77,25 +80,26 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
   ) { }
 
   ngOnInit(): void {
-    const sesion = this.horarioService.getSesionActiva();
-    if (!sesion) {
+    if (!this.authService.isAuthenticated()) {
       this.router.navigate(['/login']);
       return;
     }
-    this.puedeCrearNueva = sesion.rol !== 'Estudiante';
-    this.esCoordinador = sesion.rol === 'Coordinador Académico';
+    this.puedeCrearNueva = this.authService.puedeGestionarReprogramaciones();
+    this.puedeGestionarReprogramacion = this.authService.puedeGestionarReprogramaciones();
 
-    this.sub = this.horarioService.ultimaReprogramacion$.subscribe(r => {
-      if (r) {
-        this.cargarDetalle(r);
-      }
-    });
+    this.subs.add(
+      this.horarioService.ultimaReprogramacion$.subscribe(r => {
+        if (r) {
+          this.cargarDetalle(r);
+        }
+      })
+    );
 
     this.cargarListaReprogramaciones();
   }
 
   ngOnDestroy(): void {
-    this.sub?.unsubscribe();
+    this.subs.unsubscribe();
   }
 
   cargarListaReprogramaciones(): void {
@@ -143,9 +147,9 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
   }
 
   get etiquetaEstado(): string {
-    if (this.estaConfirmada) return 'CONFIRMADO';
-    if (this.estaRechazada) return 'RECHAZADO';
-    return 'SOLICITADO';
+    if (this.estaConfirmada) return 'CONFIRMADA';
+    if (this.estaRechazada) return 'RECHAZADA';
+    return 'PENDIENTE';
   }
 
   get diaReprogramacion(): string | null {
@@ -185,9 +189,11 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
         this.mensajeAccion = `Solicitud ${this.numeroSolicitud} confirmada oficialmente y sincronizada.`;
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err: HttpErrorResponse) => {
         this.procesando = false;
-        this.errorAccion = 'No se pudo confirmar la solicitud en el servidor (http://localhost:8082).';
+        this.errorAccion = err.status === 403
+          ? 'No tiene permisos para confirmar esta reprogramación.'
+          : 'No se pudo confirmar la solicitud en el servidor.';
         this.cdr.markForCheck();
       }
     });
@@ -208,12 +214,47 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
         this.reprogramaciones = this.reprogramaciones.map(item =>
           item.id === actualizada.id ? actualizada : item
         );
-        this.mensajeAccion = `Solicitud ${this.numeroSolicitud} marcada como RECHAZADO.`;
+        this.mensajeAccion = `Solicitud ${this.numeroSolicitud} marcada como RECHAZADA.`;
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err: HttpErrorResponse) => {
         this.procesando = false;
-        this.errorAccion = 'No se pudo rechazar la solicitud en el servidor.';
+        this.errorAccion = err.status === 403
+          ? 'No tiene permisos para rechazar esta reprogramación.'
+          : 'No se pudo rechazar la solicitud en el servidor.';
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  eliminarEnServidor(): void {
+    if (!this.reprogramacion?.id || this.procesando || !this.puedeGestionarReprogramacion) {
+      return;
+    }
+    const idEliminar = this.reprogramacion.id;
+    const codigoEliminar = this.numeroSolicitud;
+    this.procesando = true;
+    this.mensajeAccion = '';
+    this.errorAccion = '';
+    this.horarioService.eliminarReprogramacion(idEliminar).subscribe({
+      next: () => {
+        this.procesando = false;
+        this.reprogramaciones = this.reprogramaciones.filter(item => item.id !== idEliminar);
+        if (this.reprogramaciones.length > 0) {
+          this.cargarDetalle(this.reprogramaciones[this.reprogramaciones.length - 1]);
+        } else {
+          this.reprogramacion = null;
+          this.docente = null;
+          this.horarios = [];
+        }
+        this.mensajeAccion = `Solicitud ${codigoEliminar} eliminada correctamente.`;
+        this.cdr.markForCheck();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.procesando = false;
+        this.errorAccion = err.status === 403
+          ? 'No tiene permisos para eliminar esta reprogramación.'
+          : 'No se pudo eliminar la solicitud en el servidor.';
         this.cdr.markForCheck();
       }
     });

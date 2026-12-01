@@ -1,9 +1,9 @@
-import { ChangeDetectorRef, Component, Input, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { DocenteService } from '../../services/docente.service';
 import { EstudianteService } from '../../services/estudiante.service';
@@ -23,7 +23,8 @@ type FiltroEstadoReprog = 'TODAS' | 'SOLICITADO' | 'CONFIRMADO' | 'RECHAZADO';
   templateUrl: './gestion-usuarios.component.html',
   styleUrl: './gestion-usuarios.component.scss'
 })
-export class GestionUsuariosComponent implements OnInit {
+export class GestionUsuariosComponent implements OnInit, OnDestroy {
+  private readonly subs = new Subscription();
   @Input() seccion: 'docente' | 'estudiante' | 'coordinador' | 'todos' = 'todos';
   rolActivo: RolUsuario = 'Coordinador Académico';
 
@@ -121,16 +122,24 @@ export class GestionUsuariosComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.route.data.subscribe(data => {
-      if (data['seccion']) {
-        this.seccion = data['seccion'];
-      }
-    });
-    this.horarioService.rolActivo$.subscribe(rol => {
-      this.rolActivo = rol;
-      this.cdr.markForCheck();
-    });
+    this.subs.add(
+      this.route.data.subscribe(data => {
+        if (data['seccion']) {
+          this.seccion = data['seccion'];
+        }
+      })
+    );
+    this.subs.add(
+      this.horarioService.rolActivo$.subscribe(rol => {
+        this.rolActivo = rol;
+        this.cdr.markForCheck();
+      })
+    );
     this.cargarTodo();
+  }
+
+  ngOnDestroy(): void {
+    this.subs.unsubscribe();
   }
 
   cargarTodo(): void {
@@ -143,7 +152,7 @@ export class GestionUsuariosComponent implements OnInit {
     }).subscribe(({ docentes, estudiantes, reprogramaciones }) => {
       this.cargando = false;
       if (!docentes && !estudiantes && !reprogramaciones) {
-        this.errorGeneral = 'No se pudo conectar con los endpoints de gestión en http://localhost:8082/api.';
+        this.errorGeneral = 'No se pudo conectar con los endpoints de gestión.';
       }
       this.docentes = docentes ?? [];
       this.estudiantes = estudiantes ?? [];

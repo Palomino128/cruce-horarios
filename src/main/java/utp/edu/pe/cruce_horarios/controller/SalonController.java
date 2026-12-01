@@ -17,7 +17,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/salones")
-@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:8082"})
 @Tag(name = "Módulo de Salones", description = "Consulta de salones limpios, entorno (Aula Virtual AV / Aula Física), modalidad, tipo Teoría/Práctica, inscritos y aforo")
 public class SalonController {
 

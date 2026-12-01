@@ -8,11 +8,12 @@ import {
   ValidacionAsignacionRequest,
   ValidacionAsignacionResponse
 } from '../models';
+import { environment } from '../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class HorarioPresencialService {
-  private readonly api = 'http://localhost:8082/api/horarios-presenciales';
-  private readonly salonesApi = 'http://localhost:8082/api/salones';
+  private readonly api = `${environment.apiBase}/horarios-presenciales`;
+  private readonly salonesApi = `${environment.apiBase}/salones`;
 
   constructor(private http: HttpClient) {}
 

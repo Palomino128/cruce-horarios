@@ -1,5 +1,6 @@
 package utp.edu.pe.cruce_horarios.model.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -27,6 +28,10 @@ public class Coordinador {
     @Column(name = "carrera", nullable = false, unique = true, length = 150)
     private String carrera;
 
+    @JsonIgnore
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
     public Coordinador() {}
 
     public Coordinador(String codigo, String nombreCompleto, String correo, String carrera) {
@@ -50,4 +55,7 @@ public class Coordinador {
 
     public String getCarrera() { return carrera; }
     public void setCarrera(String carrera) { this.carrera = carrera; }
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }

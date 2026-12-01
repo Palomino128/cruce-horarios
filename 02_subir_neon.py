@@ -573,9 +573,15 @@ def exportar_csvs(coordinadores, docentes, estudiantes, registros, matriculas) -
 
     with (DATA_DIR / "docentes.csv").open("w", encoding="utf-8", newline="\n") as f:
         w = csv.writer(f, delimiter=";", lineterminator="\n")
-        w.writerow(["codigo", "nombres", "apellidos", "nombre_completo"])
+        w.writerow(["codigo", "nombres", "apellidos", "nombre_completo", "tipo_contrato"])
         for d in docentes:
-            w.writerow([d["codigo"], d["nombres"], d["apellidos"], d["nombre_completo"]])
+            w.writerow([
+                d["codigo"],
+                d["nombres"],
+                d["apellidos"],
+                d["nombre_completo"],
+                d.get("tipo_contrato", "TIEMPO_PARCIAL"),
+            ])
 
     with (DATA_DIR / "horarios_presenciales.csv").open("w", encoding="utf-8", newline="\n") as f:
         w = csv.writer(f, delimiter=";", lineterminator="\n")
@@ -623,7 +629,7 @@ def exportar_csvs(coordinadores, docentes, estudiantes, registros, matriculas) -
                 m["carrera"],
             ])
 
-    print("5. CSVs de respaldo H2 exportados correctamente en src/main/resources/data/.")
+    print("5. Archivos CSV semilla exportados en src/main/resources/data/.")
 
 
 def neon_sql_http(http_url: str, conn_str: str, query: str, params: list | None = None) -> dict:
@@ -668,76 +674,13 @@ def insertar_lotes(http_url: str, conn_str: str, tabla: str, cols: list[str], ro
 
 def subir_a_neon(coordinadores, docentes, estudiantes, registros, matriculas, http_url: str, conn_str: str) -> None:
     print(f"6. Subiendo modelo completo a Neon PostgreSQL ({enmascarar_credenciales(conn_str)})...")
+    print("   (El esquema DDL es gestionado exclusivamente por Flyway en src/main/resources/db/migration/V1__schema.sql)")
 
-    neon_sql_http(http_url, conn_str, "DROP TABLE IF EXISTS coordinadores, horarios_presenciales, matriculas, estudiantes, docentes CASCADE;")
-
-    neon_sql_http(http_url, conn_str, """
-        CREATE TABLE coordinadores (
-            id SERIAL PRIMARY KEY,
-            codigo VARCHAR(30) UNIQUE NOT NULL,
-            nombre_completo VARCHAR(180) UNIQUE NOT NULL,
-            correo VARCHAR(150) UNIQUE NOT NULL,
-            carrera VARCHAR(150) UNIQUE NOT NULL
-        );
-    """)
-    neon_sql_http(http_url, conn_str, """
-        CREATE TABLE docentes (
-            id SERIAL PRIMARY KEY,
-            codigo VARCHAR(50) UNIQUE NOT NULL,
-            nombres VARCHAR(150),
-            apellidos VARCHAR(150),
-            nombre_completo VARCHAR(220) UNIQUE NOT NULL
-        );
-    """)
-    neon_sql_http(http_url, conn_str, """
-        CREATE TABLE estudiantes (
-            id SERIAL PRIMARY KEY,
-            codigo VARCHAR(50) UNIQUE NOT NULL,
-            nombres VARCHAR(150),
-            apellidos VARCHAR(150),
-            nombre_completo VARCHAR(220) UNIQUE NOT NULL,
-            carrera VARCHAR(150)
-        );
-    """)
-    neon_sql_http(http_url, conn_str, """
-        CREATE TABLE horarios_presenciales (
-            id SERIAL PRIMARY KEY,
-            coordinador_codigo VARCHAR(30),
-            coordinador_curso VARCHAR(150),
-            cod_docente VARCHAR(30),
-            nom_docente VARCHAR(150),
-            cod_curso VARCHAR(30) NOT NULL,
-            curso VARCHAR(200) NOT NULL,
-            catalogo VARCHAR(50),
-            ciclo VARCHAR(20),
-            seccion VARCHAR(30),
-            carrera VARCHAR(150),
-            modalidad VARCHAR(40),
-            tipo_clase VARCHAR(80),
-            tipo_salon VARCHAR(20),
-            aforo INTEGER,
-            inscritos INTEGER,
-            grado VARCHAR(30),
-            dia_clase VARCHAR(30),
-            hora_inicio TIME,
-            hora_fin TIME,
-            horas_prog NUMERIC(6, 2),
-            clase VARCHAR(50),
-            tiempo_traslado_min INTEGER DEFAULT 15
-        );
-    """)
-    neon_sql_http(http_url, conn_str, """
-        CREATE TABLE matriculas (
-            id SERIAL PRIMARY KEY,
-            estudiante_codigo VARCHAR(50) NOT NULL,
-            estudiante_nombre_completo VARCHAR(220),
-            cod_curso VARCHAR(150) NOT NULL,
-            curso VARCHAR(200) NOT NULL,
-            seccion VARCHAR(30),
-            carrera VARCHAR(150),
-            CONSTRAINT uk_matricula_est_codcurso UNIQUE (estudiante_codigo, cod_curso)
-        );
-    """)
+    neon_sql_http(
+        http_url,
+        conn_str,
+        "TRUNCATE TABLE matriculas, horarios_presenciales, estudiantes, docentes, coordinadores RESTART IDENTITY;",
+    )
 
     insertar_lotes(
         http_url, conn_str, "coordinadores",
@@ -747,8 +690,11 @@ def subir_a_neon(coordinadores, docentes, estudiantes, registros, matriculas, ht
     )
     insertar_lotes(
         http_url, conn_str, "docentes",
-        ["codigo", "nombres", "apellidos", "nombre_completo"],
-        [[d["codigo"], d["nombres"], d["apellidos"], d["nombre_completo"]] for d in docentes],
+        ["codigo", "nombres", "apellidos", "nombre_completo", "tipo_contrato"],
+        [
+            [d["codigo"], d["nombres"], d["apellidos"], d["nombre_completo"], d.get("tipo_contrato", "TIEMPO_PARCIAL")]
+            for d in docentes
+        ],
         batch_size=250,
     )
     insertar_lotes(
@@ -763,14 +709,15 @@ def subir_a_neon(coordinadores, docentes, estudiantes, registros, matriculas, ht
             "coordinador_codigo", "coordinador_curso", "cod_docente", "nom_docente",
             "cod_curso", "curso", "catalogo", "ciclo", "seccion", "carrera",
             "modalidad", "tipo_clase", "tipo_salon", "aforo", "inscritos", "grado",
-            "dia_clase", "hora_inicio", "hora_fin", "horas_prog", "clase", "tiempo_traslado_min",
+            "dia_clase", "hora_inicio", "hora_fin", "horas_prog", "clase", "es_aula_virtual", "tiempo_traslado_min",
         ],
         [
             [
                 r["coordinador_codigo"], r["coordinador_curso"], r["cod_docente"], r["nom_docente"],
                 r["cod_curso"], r["curso"], r["catalogo"], r["ciclo"], r["seccion"], r["carrera"],
                 r["modalidad"], r["tipo_clase"], r["tipo_salon"], r["aforo"], r["inscritos"], r["grado"],
-                r["dia_clase"], r["hora_inicio"], r["hora_fin"], r["horas_prog"], r["clase"], r["tiempo_traslado_min"],
+                r["dia_clase"], r["hora_inicio"], r["hora_fin"], r["horas_prog"], r["clase"],
+                bool(r.get("es_aula_virtual", False)), r["tiempo_traslado_min"],
             ]
             for r in registros
         ],
@@ -788,10 +735,6 @@ def subir_a_neon(coordinadores, docentes, estudiantes, registros, matriculas, ht
         ],
         batch_size=1500,
     )
-
-    neon_sql_http(http_url, conn_str, "CREATE INDEX idx_hp_clase_dia ON horarios_presenciales (clase, dia_clase);")
-    neon_sql_http(http_url, conn_str, "CREATE INDEX idx_hp_carrera ON horarios_presenciales (carrera);")
-    neon_sql_http(http_url, conn_str, "CREATE INDEX idx_mat_curso_sec ON matriculas (cod_curso, seccion);")
 
     # 7. Verificación de las 4 invariantes SQL en Neon PostgreSQL
     verif = neon_sql_http(http_url, conn_str, """
@@ -834,7 +777,7 @@ def main() -> None:
     if http_url and conn_str and "********" not in conn_str and "***" not in conn_str:
         subir_a_neon(coordinadores, docentes, estudiantes, registros, matriculas, http_url, conn_str)
     else:
-        print("Aviso: NEON_HTTP_URL o NEON_CONNECTION_STRING no definidos; solo se generaron los CSVs H2.")
+        print("Aviso: NEON_HTTP_URL o NEON_CONNECTION_STRING no definidos; solo se generaron los CSVs semilla.")
 
 
 if __name__ == "__main__":

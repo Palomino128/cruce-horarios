@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Coordinador } from '../models';
+import { environment } from '../../environments/environment';
 
 export interface AlumnoInscrito {
   numero: number;
@@ -30,8 +31,8 @@ export interface ListaAlumnosClase {
 
 @Injectable({ providedIn: 'root' })
 export class CoordinadorService {
-  private readonly coordApi = 'http://localhost:8082/api/coordinadores';
-  private readonly matApi = 'http://localhost:8082/api/matriculas';
+  private readonly coordApi = `${environment.apiBase}/coordinadores`;
+  private readonly matApi = `${environment.apiBase}/matriculas`;
 
   constructor(private http: HttpClient) {}
 

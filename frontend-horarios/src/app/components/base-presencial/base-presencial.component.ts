@@ -95,7 +95,7 @@ export class BasePresencialComponent implements OnInit {
       if (pagina) {
         this.aplicarPagina(pagina);
       } else {
-        this.error = 'No se pudo cargar la base de horarios presenciales desde http://localhost:8082.';
+        this.error = 'No se pudo cargar la base de horarios presenciales.';
       }
       this.cdr.markForCheck();
     });

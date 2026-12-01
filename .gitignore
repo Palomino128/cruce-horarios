@@ -29,5 +29,11 @@ node_modules/
 .venv/
 migracion_horarios/.venv/
 __pycache__/
+**/__pycache__/
+*.pyc
 *.tmp
+*.docx
 ~$*.docx
+# ETL Excel source files
+migracion_horarios/*.xlsx
+

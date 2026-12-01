@@ -29,6 +29,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
   rolActivo: RolUsuario = 'Coordinador Académico';
   sesionActiva: SesionUsuario | null = null;
   rutaActual = '/login';
+  menuAbierto = false;
 
   private subs = new Subscription();
 
@@ -59,6 +60,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
         .subscribe(ev => {
           this.rutaActual = ev.urlAfterRedirects;
+          this.menuAbierto = false;
           this.cdr.markForCheck();
         })
     );
@@ -160,6 +162,14 @@ export class NavbarComponent implements OnInit, OnDestroy {
     }
 
     return items;
+  }
+
+  toggleMenu(): void {
+    this.menuAbierto = !this.menuAbierto;
+  }
+
+  cerrarMenu(): void {
+    this.menuAbierto = false;
   }
 
   regresar(): void {

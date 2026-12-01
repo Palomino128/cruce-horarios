@@ -539,6 +539,104 @@ table {
 .modal-table-wrap {
   max-height: 46vh;
   overflow-y: auto;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid $border;
   border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  .page-head {
+    h2 {
+      font-size: 1.24rem;
+    }
+
+    p {
+      font-size: 0.84rem;
+    }
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+
+  .kpi-card {
+    padding: 0.9rem 1rem;
+
+    .kpi-val {
+      font-size: 1.35rem;
+    }
+  }
+
+  .card-head {
+    padding: 0.85rem 1rem;
+  }
+
+  .validator-form {
+    padding: 1rem;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .val-result {
+    margin: 0 1rem 1rem;
+  }
+
+  .filter-controls {
+    width: 100%;
+
+    input[type='text'],
+    select {
+      flex: 1 1 160px;
+      min-width: 0;
+    }
+  }
+
+  .coord-banner {
+    padding: 0.65rem 1rem;
+    flex-wrap: wrap;
+  }
+
+  table {
+    font-size: 0.78rem;
+
+    thead th,
+    tbody td {
+      padding: 0.55rem 0.62rem;
+    }
+  }
+}
+
+@media (max-width: 540px) {
+  .kpi-grid,
+  .validator-form,
+  .modal-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-controls {
+    flex-direction: column;
+    align-items: stretch;
+
+    input[type='text'],
+    select,
+    .btn {
+      width: 100%;
+    }
+  }
+
+  .modal-backdrop {
+    padding: 0.5rem;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    max-height: 92vh;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .modal-head,
+  .modal-body {
+    padding: 0.85rem 1rem;
+  }
 }

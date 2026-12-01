@@ -8,18 +8,33 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import utp.edu.pe.cruce_horarios.model.entity.HorarioPresencial;
 
+import java.time.LocalTime;
 import java.util.List;
 
 @Repository
 public interface HorarioPresencialRepository extends JpaRepository<HorarioPresencial, Long> {
     List<HorarioPresencial> findByCodDocente(String codDocente);
     List<HorarioPresencial> findByCodDocenteIgnoreCase(String codDocente);
+    List<HorarioPresencial> findByCodDocenteIgnoreCaseAndDiaClaseIgnoreCase(String codDocente, String diaClase);
     List<HorarioPresencial> findByCurso(String curso);
     List<HorarioPresencial> findByCodCurso(String codCurso);
     List<HorarioPresencial> findByDiaClaseIgnoreCase(String diaClase);
     List<HorarioPresencial> findByClaseIgnoreCase(String clase);
     List<HorarioPresencial> findByClaseIgnoreCaseAndDiaClaseIgnoreCase(String clase, String diaClase);
     List<HorarioPresencial> findTop10ByOrderByIdAsc();
+
+    @Query("SELECT h FROM HorarioPresencial h WHERE UPPER(h.diaClase) = UPPER(:dia) AND h.horaInicio < :horaFin AND h.horaFin > :horaInicio")
+    List<HorarioPresencial> findSolapadosPorDiaYFranja(
+            @Param("dia") String dia,
+            @Param("horaInicio") LocalTime horaInicio,
+            @Param("horaFin") LocalTime horaFin);
+
+    @Query("SELECT h FROM HorarioPresencial h WHERE UPPER(h.clase) = UPPER(:clase) AND UPPER(h.diaClase) = UPPER(:dia) AND h.horaInicio < :horaFin AND h.horaFin > :horaInicio")
+    List<HorarioPresencial> findSolapadosPorAulaDiaYFranja(
+            @Param("clase") String clase,
+            @Param("dia") String dia,
+            @Param("horaInicio") LocalTime horaInicio,
+            @Param("horaFin") LocalTime horaFin);
 
     long countByModalidadIgnoreCase(String modalidad);
     long countByTipoSalonIgnoreCase(String tipoSalon);

@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
-import utp.edu.pe.cruce_horarios.model.entity.Coordinador;
+import utp.edu.pe.cruce_horarios.model.dto.CoordinadorDTO;
 import utp.edu.pe.cruce_horarios.repository.CoordinadorRepository;
 
 import java.util.LinkedHashMap;
@@ -15,7 +15,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/coordinadores")
-@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:8082"})
 @Tag(name = "Módulo de Coordinadores por Carrera", description = "Gestión de los 31 coordinadores académicos (1 por carrera) y auditoría de integridad")
 public class CoordinadorController {
 
@@ -27,14 +26,17 @@ public class CoordinadorController {
 
     @Operation(summary = "GET /api/coordinadores", description = "Lista los 31 coordinadores académicos ordenados por código (1 por carrera)")
     @GetMapping
-    public List<Coordinador> listar() {
-        return coordinadorRepository.findAllByOrderByCodigoAsc();
+    public List<CoordinadorDTO> listar() {
+        return coordinadorRepository.findAllByOrderByCodigoAsc().stream()
+                .map(CoordinadorDTO::fromEntity)
+                .toList();
     }
 
     @Operation(summary = "GET /api/coordinadores/carrera/{carrera}", description = "Obtiene el coordinador asignado a una carrera específica")
     @GetMapping("/carrera/{carrera}")
-    public ResponseEntity<Coordinador> buscarPorCarrera(@PathVariable String carrera) {
+    public ResponseEntity<CoordinadorDTO> buscarPorCarrera(@PathVariable String carrera) {
         return coordinadorRepository.findByCarreraIgnoreCase(carrera.trim())
+                .map(CoordinadorDTO::fromEntity)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }

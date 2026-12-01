@@ -2,10 +2,11 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Docente } from '../models/docente.model';
+import { environment } from '../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class DocenteService {
-  private readonly api = 'http://localhost:8082/api/docentes';
+  private readonly api = `${environment.apiBase}/docentes`;
 
   constructor(private http: HttpClient) {}
 

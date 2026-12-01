@@ -571,7 +571,7 @@ export class ConsultaHorarioComponent implements OnInit {
       error: () => {
         this.cargando = false;
         this.buscado = true;
-        this.error = 'No se pudo conectar con el servidor (http://localhost:8082).';
+        this.error = 'No se pudo conectar con el servidor.';
         this.cdr.markForCheck();
       }
     });

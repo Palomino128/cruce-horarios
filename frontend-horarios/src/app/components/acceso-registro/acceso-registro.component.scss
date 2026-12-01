@@ -111,3 +111,29 @@ $white: #FFFFFF;
   gap: 0.65rem;
   padding-top: 0.5rem;
 }
+
+@media (max-width: 520px) {
+  .auth-shell {
+    margin: 1rem auto;
+  }
+
+  .login-head {
+    padding: 1.15rem 1.15rem 1rem;
+
+    h2 {
+      font-size: 1.2rem;
+    }
+  }
+
+  .login-form {
+    padding: 1.15rem;
+  }
+
+  .login-actions {
+    flex-direction: column;
+
+    .btn {
+      width: 100%;
+    }
+  }
+}

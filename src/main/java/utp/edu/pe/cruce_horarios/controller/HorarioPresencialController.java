@@ -7,9 +7,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import utp.edu.pe.cruce_horarios.model.dto.HorarioPresencialDTO;
 import utp.edu.pe.cruce_horarios.model.entity.HorarioPresencial;
 import utp.edu.pe.cruce_horarios.repository.HorarioPresencialRepository;
 import utp.edu.pe.cruce_horarios.service.CruceHorarioService;
+import utp.edu.pe.cruce_horarios.service.DisponibilidadService;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -19,7 +21,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/horarios-presenciales")
-@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:8082"})
 @Tag(name = "Base de Horarios Presenciales (Excel)", description = "Consulta de los 10,227 registros importados y validación de disponibilidad y aforo (INSCRITOS <= AFORO)")
 public class HorarioPresencialController {
 
@@ -28,6 +29,9 @@ public class HorarioPresencialController {
 
     @Autowired
     private CruceHorarioService cruceHorarioService;
+
+    @Autowired
+    private DisponibilidadService disponibilidadService;
 
     public record AulaAforoDto(String clase, Integer aforo) {}
 
@@ -81,7 +85,7 @@ public class HorarioPresencialController {
                 PageRequest.of(safePage, safeSize));
 
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("content", result.getContent());
+        response.put("content", result.getContent().stream().map(HorarioPresencialDTO::fromEntity).toList());
         response.put("totalElements", result.getTotalElements());
         response.put("totalPages", result.getTotalPages());
         response.put("page", result.getNumber());
@@ -137,41 +141,10 @@ public class HorarioPresencialController {
             @RequestParam(required = false, defaultValue = "") String tipoSalon,
             @RequestParam(required = false, defaultValue = "false") boolean virtual) {
 
-        String diaNorm = normalizarDiaEspanol(dia);
         LocalTime hi = LocalTime.parse(horaInicio.trim().length() == 5 ? horaInicio.trim() + ":00" : horaInicio.trim());
         LocalTime hf = LocalTime.parse(horaFin.trim().length() == 5 ? horaFin.trim() + ":00" : horaFin.trim());
-        int minInscritos = Math.max(0, inscritos);
-        String tipoReq = tipoSalon == null ? "" : tipoSalon.trim().toUpperCase();
-
-        if (virtual) {
-            return horarioPresencialRepository.listarAulasConAforo().stream()
-                    .map(row -> new AulaAforoDto(
-                            row[0] == null ? "" : String.valueOf(row[0]).trim().toUpperCase(),
-                            row[1] == null ? 0 : ((Number) row[1]).intValue()))
-                    .filter(a -> a.clase().startsWith("AV"))
-                    .limit(30)
-                    .toList();
-        }
-
-        List<HorarioPresencial> todosDia = horarioPresencialRepository.findByDiaClaseIgnoreCase(diaNorm);
-        java.util.Set<String> ocupadas = todosDia.stream()
-                .filter(h -> h.getClase() != null && cruceHorarioService.seSolapan(h.getHoraInicio(), h.getHoraFin(), hi, hf))
-                .map(h -> h.getClase().trim().toUpperCase())
-                .collect(java.util.stream.Collectors.toSet());
-
-        return horarioPresencialRepository.listarAulasConAforo().stream()
-                .map(row -> new AulaAforoDto(
-                        row[0] == null ? "" : String.valueOf(row[0]).trim().toUpperCase(),
-                        row[1] == null ? 0 : ((Number) row[1]).intValue()))
-                .filter(a -> !a.clase().isBlank() && !cruceHorarioService.esCodigoAulaVirtual(a.clase()))
-                .filter(a -> !ocupadas.contains(a.clase()))
-                .filter(a -> a.aforo() >= minInscritos)
-                .filter(a -> {
-                    if (tipoReq.isBlank()) return true;
-                    List<String> tipos = horarioPresencialRepository.obtenerTiposDeSalonPorAula(a.clase());
-                    return tipos == null || tipos.isEmpty() || tipos.stream().anyMatch(t -> tipoReq.equalsIgnoreCase(t));
-                })
-                .limit(40)
+        return disponibilidadService.listarAulasLibres(dia, hi, hf, inscritos, tipoSalon, virtual).stream()
+                .map(a -> new AulaAforoDto(a.clase(), a.aforo()))
                 .toList();
     }
 

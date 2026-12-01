@@ -323,6 +323,71 @@ table {
   border-top: 1px solid $border;
 }
 
+@media (max-width: 768px) {
+  .card-head {
+    padding: 1rem;
+
+    h2 {
+      font-size: 1.15rem;
+    }
+  }
+
+  .pad-wrap {
+    padding: 0.75rem 1rem 0;
+  }
+
+  .history-bar {
+    padding: 0.8rem 1rem;
+  }
+
+  .banner-ok,
+  .coord-decision {
+    margin: 0.9rem 1rem 0;
+    padding: 0.9rem 1rem;
+  }
+
+  .coord-decision {
+    flex-direction: column;
+    align-items: stretch;
+
+    .decision-field {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .decision-actions {
+      width: 100%;
+
+      .btn {
+        flex: 1;
+      }
+    }
+  }
+
+  .matriz {
+    padding: 1rem;
+  }
+
+  .card-foot {
+    padding: 0.95rem 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .banner-ok .detalle {
+    flex-direction: column;
+    gap: 0.25rem;
+
+    .sep {
+      display: none;
+    }
+  }
+
+  .coord-decision .decision-actions {
+    flex-direction: column;
+  }
+}
+
 @media print {
   .print-only-header {
     display: flex;

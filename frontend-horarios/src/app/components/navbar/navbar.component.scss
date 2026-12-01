@@ -288,11 +288,144 @@ $white: #FFFFFF;
   }
 }
 
-@media (max-width: 720px) {
+.btn-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid $black;
+  background: $white;
+  color: $black;
+  font-size: 1.05rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+
+  &:hover {
+    background: $red-soft;
+    border-color: $red;
+    color: $red;
+  }
+}
+
+@media (max-width: 768px) {
   .header-top,
   .nav-inner,
   .breadcrumb-inner {
     padding-left: 1rem;
     padding-right: 1rem;
+  }
+
+  .header-top {
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+    gap: 0.65rem;
+  }
+
+  .brand {
+    gap: 0.6rem;
+    min-width: 0;
+    flex: 1 1 220px;
+
+    .utp-box {
+      width: 26px;
+      height: 26px;
+      font-size: 0.84rem;
+    }
+
+    .brand-title {
+      font-size: 0.9rem;
+    }
+
+    .brand-sub {
+      font-size: 0.68rem;
+    }
+  }
+
+  .user-profile {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid $subtle;
+
+    .user-info {
+      align-items: flex-start;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .user-name {
+      font-size: 0.8rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    .user-avatar {
+      display: none;
+    }
+
+    .btn-logout {
+      padding: 0.36rem 0.7rem;
+      font-size: 0.74rem;
+    }
+  }
+
+  .btn-menu-toggle {
+    display: inline-flex;
+  }
+
+  .nav-secondary {
+    display: none;
+
+    &.mobile-open {
+      display: block;
+    }
+  }
+
+  .nav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+    padding: 0.6rem 1rem 0.75rem;
+    overflow-x: visible;
+
+    .btn-regresar {
+      margin-right: 0;
+      margin-bottom: 0.25rem;
+      text-align: left;
+      width: fit-content;
+    }
+
+    .nav-link {
+      padding: 0.62rem 0.8rem;
+      border-bottom: none;
+      border-left: 3px solid transparent;
+      border-radius: 6px;
+      white-space: normal;
+
+      &.active {
+        border-bottom: none;
+        border-left-color: $red;
+      }
+    }
+  }
+
+  .breadcrumb-inner {
+    padding-top: 0.38rem;
+    padding-bottom: 0.38rem;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand .brand-sub,
+  .crumb-role {
+    display: none;
   }
 }

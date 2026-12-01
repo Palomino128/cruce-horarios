@@ -2,24 +2,19 @@ package utp.edu.pe.cruce_horarios.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import utp.edu.pe.cruce_horarios.model.entity.Coordinador;
-import utp.edu.pe.cruce_horarios.model.entity.Horario;
-import utp.edu.pe.cruce_horarios.model.entity.Reprogramacion;
 import utp.edu.pe.cruce_horarios.model.enums.TipoSalonClase;
 import utp.edu.pe.cruce_horarios.repository.CoordinadorRepository;
 import utp.edu.pe.cruce_horarios.repository.DocenteRepository;
 import utp.edu.pe.cruce_horarios.repository.EstudianteRepository;
 import utp.edu.pe.cruce_horarios.repository.HorarioPresencialRepository;
-import utp.edu.pe.cruce_horarios.repository.HorarioRepository;
 import utp.edu.pe.cruce_horarios.repository.MatriculaRepository;
-import utp.edu.pe.cruce_horarios.repository.ReprogramacionRepository;
-import utp.edu.pe.cruce_horarios.service.NeonSyncService;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -27,15 +22,14 @@ import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Time;
-import java.time.DayOfWeek;
-import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
+/**
+ * Carga inicial idempotente de una sola vez contra Neon PostgreSQL.
+ * Nunca ejecuta DELETE FROM: únicamente inserta cuando la tabla respectiva está vacía (count() == 0)
+ * e inicializa password_hash con BCrypt desde ${DEFAULT_USER_PASSWORD} solo si es nulo.
+ */
 @Component
 public class DataSeeder implements CommandLineRunner {
 
@@ -46,43 +40,38 @@ public class DataSeeder implements CommandLineRunner {
     private final CoordinadorRepository coordinadorRepository;
     private final DocenteRepository docenteRepository;
     private final EstudianteRepository estudianteRepository;
-    private final HorarioRepository horarioRepository;
     private final HorarioPresencialRepository horarioPresencialRepository;
     private final MatriculaRepository matriculaRepository;
-    private final ReprogramacionRepository reprogramacionRepository;
-    private final NeonSyncService neonSyncService;
+    private final PasswordEncoder passwordEncoder;
+    private final String defaultUserPassword;
 
-    @Autowired
     public DataSeeder(JdbcTemplate jdbcTemplate,
                       CoordinadorRepository coordinadorRepository,
                       DocenteRepository docenteRepository,
                       EstudianteRepository estudianteRepository,
-                      HorarioRepository horarioRepository,
                       HorarioPresencialRepository horarioPresencialRepository,
                       MatriculaRepository matriculaRepository,
-                      ReprogramacionRepository reprogramacionRepository,
-                      @Autowired(required = false) NeonSyncService neonSyncService) {
+                      PasswordEncoder passwordEncoder,
+                      @Value("${app.security.default-user-password:${DEFAULT_USER_PASSWORD:}}") String defaultUserPassword) {
         this.jdbcTemplate = jdbcTemplate;
         this.coordinadorRepository = coordinadorRepository;
         this.docenteRepository = docenteRepository;
         this.estudianteRepository = estudianteRepository;
-        this.horarioRepository = horarioRepository;
         this.horarioPresencialRepository = horarioPresencialRepository;
         this.matriculaRepository = matriculaRepository;
-        this.reprogramacionRepository = reprogramacionRepository;
-        this.neonSyncService = neonSyncService;
+        this.passwordEncoder = passwordEncoder;
+        this.defaultUserPassword = defaultUserPassword;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
-        if (coordinadorRepository.count() < 31) {
+        if (coordinadorRepository.count() == 0) {
             ClassPathResource csvCoord = new ClassPathResource("data/coordinadores.csv");
             if (csvCoord.exists()) {
                 List<String[]> rows = leerFilasCsv("data/coordinadores.csv");
-                jdbcTemplate.execute("DELETE FROM coordinadores");
                 batchInsert(
-                        "INSERT INTO coordinadores (codigo, nombre_completo, correo, carrera) VALUES (?, ?, ?, ?)",
+                        "INSERT INTO coordinadores (codigo, nombre_completo, correo, carrera) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
                         rows,
                         cols -> new Object[]{cols[0], cols[1], cols[2], cols[3]}
                 );
@@ -90,32 +79,31 @@ public class DataSeeder implements CommandLineRunner {
             }
         }
 
-        if (docenteRepository.count() < 350) {
+        if (docenteRepository.count() == 0) {
             ClassPathResource csvDoc = new ClassPathResource("data/docentes.csv");
             if (csvDoc.exists()) {
                 List<String[]> rows = leerFilasCsv("data/docentes.csv");
-                jdbcTemplate.execute("DELETE FROM docentes");
                 batchInsert(
-                        "INSERT INTO docentes (codigo, nombres, apellidos, nombre_completo) VALUES (?, ?, ?, ?)",
+                        "INSERT INTO docentes (codigo, nombres, apellidos, nombre_completo, tipo_contrato) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                         rows,
                         cols -> new Object[]{
                                 cols[0],
                                 cols[1],
                                 cols[2],
-                                cols.length > 3 && !cols[3].isBlank() ? cols[3] : (cols[1] + " " + cols[2]).trim()
+                                cols.length > 3 && !cols[3].isBlank() ? cols[3] : (cols[1] + " " + cols[2]).trim(),
+                                cols.length > 4 && !cols[4].isBlank() ? cols[4].trim() : "TIEMPO_PARCIAL"
                         }
                 );
                 log.info("Sembrados {} docentes con nombres únicos.", rows.size());
             }
         }
 
-        if (estudianteRepository.count() < 30000) {
+        if (estudianteRepository.count() == 0) {
             ClassPathResource csvEst = new ClassPathResource("data/estudiantes_presenciales.csv");
             if (csvEst.exists()) {
                 List<String[]> rows = leerFilasCsv("data/estudiantes_presenciales.csv");
-                jdbcTemplate.execute("DELETE FROM estudiantes");
                 batchInsert(
-                        "INSERT INTO estudiantes (codigo, nombres, apellidos, nombre_completo, carrera) VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO estudiantes (codigo, nombres, apellidos, nombre_completo, carrera) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                         rows,
                         cols -> new Object[]{cols[0], cols[1], cols[2], cols[3], cols.length > 4 ? cols[4] : null}
                 );
@@ -123,51 +111,10 @@ public class DataSeeder implements CommandLineRunner {
             }
         }
 
-        if (horarioRepository.count() == 0) {
-            List<String[]> hRows = leerFilasCsv("data/horarios.csv");
-            List<Coordinador> coords = coordinadorRepository.findAllByOrderByCodigoAsc();
-            Coordinador coordSistemas = coords.stream()
-                    .filter(c -> c.getCarrera() != null && c.getCarrera().toUpperCase().contains("SISTEMAS"))
-                    .findFirst()
-                    .orElse(coords.isEmpty() ? null : coords.get(0));
-
-            List<Horario> horarios = new ArrayList<>(hRows.size());
-            for (int idx = 0; idx < hRows.size(); idx++) {
-                String[] cols = hRows.get(idx);
-                Horario h = new Horario(cols[0], cols[1], DayOfWeek.valueOf(cols[2]),
-                        LocalTime.parse(cols[3]), LocalTime.parse(cols[4]), cols[5]);
-                String cursoLower = h.getCurso() == null ? "" : h.getCurso().toLowerCase();
-                boolean esPractica = cursoLower.contains("taller") || cursoLower.contains("laboratorio")
-                        || cursoLower.contains("práctica") || cursoLower.contains("practica")
-                        || cursoLower.contains("proyecto") || idx % 4 == 3;
-                if (idx % 9 == 7) {
-                    h.setModalidad("REMOTO");
-                    h.setTipoClase(esPractica ? "Práctica Remoto" : "Teoría Remoto");
-                } else if (idx % 11 == 5) {
-                    h.setModalidad("SEMIPRESENCIAL");
-                    h.setTipoClase(esPractica ? "Práctica Presencial" : "Teoría Presencial");
-                } else {
-                    h.setModalidad("PRESENCIAL");
-                    h.setTipoClase(esPractica ? "Práctica Presencial" : "Teoría Presencial");
-                }
-                if (coordSistemas != null) {
-                    h.setCarrera(coordSistemas.getCarrera());
-                    h.setCoordinadorCodigo(coordSistemas.getCodigo());
-                    h.setCoordinadorNombre(coordSistemas.getNombreCompleto());
-                }
-                int aforo = (h.getAula() != null && h.getAula().length() >= 3 && h.getAula().charAt(1) == 'S') ? 35 : 40;
-                h.setInscritos(25);
-                h.setAforo(aforo);
-                horarios.add(h);
-            }
-            horarioRepository.saveAll(horarios);
-        }
-
-        if (horarioPresencialRepository.count() < 10000) {
+        if (horarioPresencialRepository.count() == 0) {
             ClassPathResource csvPresencial = new ClassPathResource("data/horarios_presenciales.csv");
             if (csvPresencial.exists()) {
                 List<String[]> rows = leerFilasCsv("data/horarios_presenciales.csv");
-                jdbcTemplate.execute("DELETE FROM horarios_presenciales");
                 boolean tieneCoordCod = !rows.isEmpty() && rows.get(0).length >= 20;
                 batchInsert(
                         """
@@ -182,7 +129,7 @@ public class DataSeeder implements CommandLineRunner {
                             int o = tieneCoordCod ? 1 : 0;
                             String claseLimpia = val(cols, 18 + o);
                             String claseUp = claseLimpia == null ? "" : claseLimpia.trim().toUpperCase();
-                            boolean esVirtual = claseUp.startsWith("AV") || "A0000".equals(claseUp) || claseUp.startsWith("TV");
+                            boolean esVirtual = claseUp.startsWith("AV");
                             String modalidadVal = val(cols, 9 + o);
                             if (esVirtual && (modalidadVal == null || !modalidadVal.toUpperCase().contains("SEMI"))) {
                                 modalidadVal = "REMOTO";
@@ -222,82 +169,62 @@ public class DataSeeder implements CommandLineRunner {
                             };
                         }
                 );
-                log.info("Base presencial sembrada: {} registros (todas las modalidades + docentes + coordinadores).", rows.size());
-
-                // Actualizar tipo_contrato de cada docente según sus horas semanales regulares (<=28h TP; >28h TC)
-                jdbcTemplate.execute("""
-                        UPDATE docentes d
-                        SET tipo_contrato = CASE
-                            WHEN COALESCE((
-                                SELECT SUM(COALESCE(hp.horas_prog, 2))
-                                FROM horarios_presenciales hp
-                                WHERE UPPER(hp.cod_docente) = UPPER(d.codigo)
-                            ), 0) > 28 THEN 'TIEMPO_COMPLETO'
-                            ELSE 'TIEMPO_PARCIAL'
-                        END
-                        """);
+                log.info("Base presencial sembrada (carga única): {} registros.", rows.size());
             }
         }
 
-        if (matriculaRepository.count() < 100000) {
+        // Asegurar tipo_contrato de forma idempotente solo cuando esté nulo (deduplicado por curso|seccion|dia|hora_inicio|hora_fin)
+        jdbcTemplate.execute("""
+                UPDATE docentes d
+                SET tipo_contrato = CASE
+                    WHEN COALESCE((
+                        SELECT SUM(s.horas_prog)
+                        FROM (
+                            SELECT DISTINCT UPPER(COALESCE(hp.curso, '')) AS curso,
+                                            UPPER(COALESCE(hp.seccion, '')) AS seccion,
+                                            UPPER(COALESCE(hp.dia_clase, '')) AS dia,
+                                            hp.hora_inicio,
+                                            hp.hora_fin,
+                                            COALESCE(hp.horas_prog, 2) AS horas_prog
+                            FROM horarios_presenciales hp
+                            WHERE UPPER(hp.cod_docente) = UPPER(d.codigo)
+                        ) s
+                    ), 0) >= 33 THEN 'TIEMPO_COMPLETO'
+                    ELSE 'TIEMPO_PARCIAL'
+                END
+                WHERE d.tipo_contrato IS NULL
+                """);
+
+        // Inicializar password_hash con BCrypt desde ${DEFAULT_USER_PASSWORD} solo cuando sea nulo
+        if (defaultUserPassword != null && !defaultUserPassword.isBlank()) {
+            String defaultHash = defaultUserPassword.startsWith("$2")
+                    ? defaultUserPassword
+                    : passwordEncoder.encode(defaultUserPassword);
+            int cUpd = jdbcTemplate.update("UPDATE coordinadores SET password_hash = ? WHERE password_hash IS NULL", defaultHash);
+            int dUpd = jdbcTemplate.update("UPDATE docentes SET password_hash = ? WHERE password_hash IS NULL", defaultHash);
+            int eUpd = jdbcTemplate.update("UPDATE estudiantes SET password_hash = ? WHERE password_hash IS NULL", defaultHash);
+            if (cUpd + dUpd + eUpd > 0) {
+                log.info("Inicializados hashes BCrypt faltantes (coordinadores={}, docentes={}, estudiantes={}).", cUpd, dUpd, eUpd);
+            }
+        } else {
+            log.warn("DEFAULT_USER_PASSWORD no configurada: se omite la inicialización automática de password_hash.");
+        }
+
+        if (matriculaRepository.count() == 0) {
             ClassPathResource csvMat = new ClassPathResource("data/matriculas_presenciales.csv");
             if (csvMat.exists()) {
                 List<String[]> rows = leerFilasCsv("data/matriculas_presenciales.csv");
-                jdbcTemplate.execute("DELETE FROM matriculas");
                 batchInsert(
                         """
                         INSERT INTO matriculas
                         (estudiante_codigo, estudiante_nombre_completo, cod_curso, curso, seccion, carrera)
                         VALUES (?, ?, ?, ?, ?, ?)
+                        ON CONFLICT (estudiante_codigo, cod_curso) DO NOTHING
                         """,
                         rows,
                         cols -> new Object[]{cols[0], cols[1], cols[2], cols[3], cols[4], cols[5]}
                 );
-
-                // También agregar matrículas base de los 102 cursos regulares sin duplicar (estudiante_codigo, cod_curso)
-                ClassPathResource csvLegacyMat = new ClassPathResource("data/matriculas.csv");
-                if (csvLegacyMat.exists()) {
-                    Set<String> paresExistentes = new HashSet<>(rows.size() * 2);
-                    for (String[] r : rows) {
-                        paresExistentes.add(r[0] + "|" + r[2]);
-                    }
-                    Map<String, String> nombresPorEst = new HashMap<>();
-                    for (String[] r : rows) {
-                        nombresPorEst.putIfAbsent(r[0], r[1]);
-                    }
-                    List<String[]> legacy = leerFilasCsv("data/matriculas.csv");
-                    List<String[]> legacyValidas = new ArrayList<>();
-                    for (String[] l : legacy) {
-                        if (l.length >= 2 && paresExistentes.add(l[0] + "|" + l[1])) {
-                            legacyValidas.add(new String[]{
-                                    l[0],
-                                    nombresPorEst.getOrDefault(l[0], l[0]),
-                                    l[1],
-                                    l[1],
-                                    "REG",
-                                    "ING. DE SISTEMAS E INFORMÁTICA"
-                            });
-                        }
-                    }
-                    batchInsert(
-                            """
-                            INSERT INTO matriculas
-                            (estudiante_codigo, estudiante_nombre_completo, cod_curso, curso, seccion, carrera)
-                            VALUES (?, ?, ?, ?, ?, ?)
-                            """,
-                            legacyValidas,
-                            cols -> new Object[]{cols[0], cols[1], cols[2], cols[3], cols[4], cols[5]}
-                    );
-                }
-                log.info("Matrículas sembradas en lote: {} registros presenciales.", rows.size());
-            }
-        }
-
-        if (neonSyncService != null && neonSyncService.estaConfigurado() && reprogramacionRepository.count() == 0) {
-            List<Reprogramacion> remotas = neonSyncService.cargarReprogramacionesDesdeNeon();
-            if (!remotas.isEmpty()) {
-                reprogramacionRepository.saveAll(remotas);
-                log.info("Sincronizadas {} reprogramaciones guardadas desde Neon PostgreSQL.", remotas.size());
+                log.info("Matrículas sembradas en lote (carga única): {} registros presenciales.", rows.size());
             }
         }
     }

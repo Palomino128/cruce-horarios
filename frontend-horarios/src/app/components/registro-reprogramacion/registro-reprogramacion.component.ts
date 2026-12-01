@@ -1183,7 +1183,7 @@ export class RegistroReprogramacionComponent implements OnInit {
         } else {
           this.modalEstado = 'error';
           this.modalMensaje = err.status === 0
-            ? 'No se pudo conectar con el servidor (http://localhost:8082).'
+            ? 'No se pudo conectar con el servidor.'
             : `Error inesperado del servidor (HTTP ${err.status}).`;
         }
         this.cdr.markForCheck();
@@ -1314,7 +1314,7 @@ export class RegistroReprogramacionComponent implements OnInit {
       },
       error: () => {
         this.verificandoDisponibilidad = false;
-        this.errorDisponibilidad = 'No se pudo consultar el porcentaje de asistencia en http://localhost:8082.';
+        this.errorDisponibilidad = 'No se pudo consultar el porcentaje de asistencia.';
         this.cdr.markForCheck();
       }
     });
@@ -1358,7 +1358,7 @@ export class RegistroReprogramacionComponent implements OnInit {
         } else {
           this.estado = 'error';
           this.mensaje = err.status === 0
-            ? 'No se pudo conectar con el servidor (http://localhost:8082).'
+            ? 'No se pudo conectar con el servidor.'
             : `Error inesperado del servidor (HTTP ${err.status}).`;
         }
         this.cdr.markForCheck();

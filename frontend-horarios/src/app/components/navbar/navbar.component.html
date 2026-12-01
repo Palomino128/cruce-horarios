@@ -22,6 +22,15 @@
         </div>
         <div class="user-avatar" aria-hidden="true">{{ iniciales }}</div>
         <button type="button" class="btn-logout" (click)="cerrarSesion()">Cerrar Sesión</button>
+        <button
+          type="button"
+          class="btn-menu-toggle"
+          (click)="toggleMenu()"
+          [attr.aria-expanded]="menuAbierto"
+          aria-label="Abrir o cerrar menú de navegación"
+        >
+          {{ menuAbierto ? '✕' : '☰' }}
+        </button>
       } @else {
         <span class="access-pill">Acceso Institucional UTP</span>
       }
@@ -29,13 +38,13 @@
   </div>
 
   @if (mostrarUsuarioYMenu) {
-    <nav class="nav-secondary" aria-label="Navegación principal">
+    <nav class="nav-secondary" [class.mobile-open]="menuAbierto" aria-label="Navegación principal">
       <div class="nav-inner">
         <button type="button" class="btn-regresar" (click)="regresar()" title="Regresar a la página anterior">
           ← Regresar
         </button>
         @for (e of enlaces; track e.ruta) {
-          <a [routerLink]="e.ruta" routerLinkActive="active" class="nav-link">
+          <a [routerLink]="e.ruta" routerLinkActive="active" class="nav-link" (click)="cerrarMenu()">
             {{ e.texto }}
           </a>
         }

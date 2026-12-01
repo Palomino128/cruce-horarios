@@ -20,7 +20,6 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/matriculas")
-@CrossOrigin(origins = {"http://localhost:4200", "http://localhost:8082"})
 @Tag(name = "Módulo de Matrículas por Clase", description = "Consulta de la lista completa de alumnos inscritos (con nombres completos únicos) por curso y sección")
 public class MatriculaController {
 

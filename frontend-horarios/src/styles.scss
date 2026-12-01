@@ -1,7 +1,6 @@
 /* ==========================================================================
    Sistema Institucional de Verificación de Cruce de Horarios — UTP
-   Identidad Visual: Rojo (#C8102E), Blanco (#FFFFFF) y Negro (#111111)
-   Modo Claro Obligatorio (Sin fondos oscuros ni azules)
+   Paleta Sobria: Rojo Institucional (#B5121B), Carbón (#1E293B), Neutros y Blanco
    ========================================================================== */
 
 @use './styles/utp-theme' as *;
@@ -15,11 +14,33 @@
 html,
 body {
   height: 100%;
-  font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   background-color: var(--bg-page);
   color: var(--utp-black);
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+h1, h2, h3 {
+  color: var(--utp-black);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.kicker,
+.eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--utp-red);
+}
+
+.table-wrap,
+.matrix-wrap {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Tarjetas institucionales (superficie blanca limpia) */
@@ -108,61 +129,71 @@ body {
   white-space: nowrap;
 
   &.badge-solicitado,
+  &.badge-pendiente,
   &.badge-info {
-    background-color: var(--bg-subtle);
-    color: var(--utp-black);
-    border: 1px solid #D1D5DB;
+    background-color: var(--status-warn-bg);
+    color: var(--status-warn-text);
+    border: 1px solid var(--status-warn-border);
   }
 
   &.badge-confirmado,
+  &.badge-confirmada,
   &.badge-navy {
-    background-color: var(--bg-red-soft);
-    color: var(--utp-red);
-    border: 1px solid #F5C2C7;
+    background-color: var(--status-ok-bg);
+    color: var(--status-ok-text);
+    border: 1px solid var(--status-ok-border);
+  }
+
+  &.badge-rechazado,
+  &.badge-rechazada {
+    background-color: var(--status-err-bg);
+    color: var(--status-err-text);
+    border: 1px solid var(--status-err-border);
   }
 
   &.badge-teoria {
     background-color: var(--bg-subtle);
     color: var(--utp-black);
-    border: 1px solid var(--utp-black);
+    border: 1px solid #CBD5E1;
   }
 
   &.badge-practica {
-    background-color: #FFF1F2;
+    background-color: var(--bg-red-soft);
     color: var(--utp-red);
-    border: 1px solid var(--utp-red);
+    border: 1px solid #F5C2C7;
   }
 
   &.badge-virtual {
-    background-color: var(--bg-red-soft);
+    background-color: #FDF2F3;
     color: var(--utp-red);
     border: 1px solid var(--utp-red);
   }
 
+  &.badge-presencial,
   &.badge-fisica {
-    background-color: var(--bg-subtle);
+    background-color: #F1F5F9;
     color: var(--utp-black);
-    border: 1px solid #9CA3AF;
+    border: 1px solid #94A3B8;
   }
 
   &.badge-clase-regular {
-    background-color: #F3F4F6;
-    color: #111111;
-    border: 1px solid #D1D5DB;
+    background-color: #F1F5F9;
+    color: var(--utp-black);
+    border: 1px solid #CBD5E1;
     font-weight: 700;
   }
 
   &.badge-clase-recuperacion {
     background-color: #FEE2E2;
-    color: #C8102E;
+    color: var(--utp-red);
     border: 1px solid #FCA5A5;
     font-weight: 800;
   }
 
   &.badge-remoto {
-    background-color: var(--bg-surface);
-    color: var(--text-secondary);
-    border: 1px solid #9CA3AF;
+    background-color: #EEF2FF;
+    color: #3730A3;
+    border: 1px solid #C7D2FE;
   }
 
   &.badge-semi {
@@ -320,6 +351,66 @@ body {
   strong {
     display: block;
     margin-bottom: 0.15rem;
+  }
+}
+
+/* Alerta legible de cruce de docente, aula o estudiante */
+.alerta-cruce {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.95rem 1.15rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-err-border);
+  border-left: 4px solid var(--utp-red);
+  background: var(--status-err-bg);
+  color: var(--status-err-text);
+  font-size: 0.87rem;
+  line-height: 1.45;
+  box-shadow: var(--shadow-sm);
+
+  strong {
+    color: var(--utp-red);
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 640px) {
+  .step-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+
+    .btn,
+    .step-footer-right {
+      width: 100%;
+    }
+
+    .step-footer-right {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    padding: 0.75rem 0.9rem;
+
+    .pagination-controls {
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+  }
+
+  .toast-banner {
+    flex-direction: column;
+    padding: 0.8rem 0.95rem;
+    font-size: 0.82rem;
+  }
+
+  .btn {
+    min-height: 40px;
   }
 }
 
