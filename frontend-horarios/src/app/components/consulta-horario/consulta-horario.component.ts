@@ -580,7 +580,8 @@ export class ConsultaHorarioComponent implements OnInit {
   irARecuperarCurso(h: Horario): void {
     this.horarioService.setCursoPreseleccionado({
       docenteCodigo: h.docenteCodigo,
-      curso: h.curso
+      curso: h.curso,
+      horario: h
     });
     this.router.navigate(['/registro-reprogramacion']);
   }

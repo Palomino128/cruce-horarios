@@ -1,10 +1,10 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { Location } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { DisponibilidadPresencial, HorarioService, OpcionRecuperacion } from '../../services/horario.service';
 import { DocenteService } from '../../services/docente.service';
 import { HorarioPresencialService } from '../../services/horario-presencial.service';
@@ -85,7 +85,12 @@ const DIAS_ES: Record<string, string> = {
   templateUrl: './registro-reprogramacion.component.html',
   styleUrl: './registro-reprogramacion.component.scss'
 })
-export class RegistroReprogramacionComponent implements OnInit {
+export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
+  private readonly subs = new Subscription();
+  private readonly disponibilidadTrigger$ = new Subject<void>();
+  private readonly recomendacionesTrigger$ = new Subject<string>();
+  private readonly docenteInput$ = new Subject<string>();
+  private preseleccionadoHorario: Horario | null = null;
   readonly INTERVALO_MINUTOS = 15;
   readonly HORA_MIN_MINUTOS = 7 * 60;         // 07:00 am
   readonly HORA_MAX_MINUTOS = 22 * 60 + 30;   // 10:30 pm (22:30)
@@ -127,7 +132,8 @@ export class RegistroReprogramacionComponent implements OnInit {
     'Comisión / Evento académico',
     'Licencia / Salud docente',
     'Contingencia técnica o de infraestructura',
-    'Acuerdo académico con la sección'
+    'Acuerdo académico con la sección',
+    'Motivo personal'
   ];
 
   readonly modalidades = MODALIDADES_CATALOGO;
@@ -159,6 +165,8 @@ export class RegistroReprogramacionComponent implements OnInit {
 
   sedeFiltro: ClaveSede = 'TODAS';
   salonFiltro = 'TODOS';
+  readonly fechaMinimaHoy = this.hoyIsoLocal();
+  fechaCalendarioTabla = '';
 
   verificandoDisponibilidad = false;
   disponibilidadPresencial: DisponibilidadPresencial | null = null;
@@ -221,6 +229,8 @@ export class RegistroReprogramacionComponent implements OnInit {
       return;
     }
 
+    this.inicializarFlujosReactivos();
+
     const preseleccionado = this.horarioService.consumirCursoPreseleccionado();
     const borrador = this.horarioService.getBorradorReprogramacion();
 
@@ -238,25 +248,36 @@ export class RegistroReprogramacionComponent implements OnInit {
       this.salonFiltro = borrador.salonFiltro || 'TODOS';
     }
 
+    if (preseleccionado?.horario) {
+      this.preseleccionadoHorario = preseleccionado.horario;
+    }
+
+    if (!this.modelo.fecha || this.modelo.fecha < this.fechaMinimaHoy) {
+      this.modelo.fecha = this.fechaMinimaHoy;
+      this.modelo.horaInicio = '08:45';
+      this.modelo.horaFin = '10:15';
+    }
+    this.fechaCalendarioTabla = this.modelo.fecha;
+
     if (sesion.rol === 'Docente' && sesion.codigo) {
       this.esDocenteEnSesion = true;
       this.modelo.docenteCodigo = sesion.codigo;
       if (preseleccionado?.docenteCodigo?.toUpperCase() === sesion.codigo.toUpperCase()) {
         this.modelo.curso = preseleccionado.curso;
+        if (preseleccionado.horario) {
+          this.aplicarSesionOrigen(preseleccionado.horario);
+        }
       }
       this.cargarHorariosDocente(!this.modelo.curso);
     } else if (preseleccionado) {
       this.modelo.docenteCodigo = preseleccionado.docenteCodigo;
       this.modelo.curso = preseleccionado.curso;
+      if (preseleccionado.horario) {
+        this.aplicarSesionOrigen(preseleccionado.horario);
+      }
       this.cargarHorariosDocente(false);
     } else if (this.modelo.docenteCodigo) {
       this.cargarHorariosDocente(false);
-    }
-
-    if (!this.modelo.fecha) {
-      this.modelo.fecha = this.proximaFechaParaDia('MONDAY');
-      this.modelo.horaInicio = '08:45';
-      this.modelo.horaFin = '10:15';
     }
 
     if (sesion.carrera) {
@@ -534,6 +555,17 @@ export class RegistroReprogramacionComponent implements OnInit {
     this.modelo.cantidadAlumnos = h.inscritos;
     this.modelo.aforoSalon = h.aforo;
 
+    if (h.carrera && h.carrera.trim()) {
+      this.carreraSeleccionada = h.carrera.trim();
+    }
+
+    const primeraPerdida = this.opcionesClasePerdida.find(op => this.claveSesion(op.horario) === this.claveSesion(h));
+    if (primeraPerdida) {
+      this.clasePerdidaClave = primeraPerdida.clave;
+      this.fechaOriginal = primeraPerdida.fechaIso;
+      this.modelo.fechaOriginal = primeraPerdida.fechaIso;
+    }
+
     const sesionEsVirtual = esAulaVirtual(h.aula) || mod === 'REMOTO';
     this.modelo.esAulaVirtual = sesionEsVirtual;
 
@@ -728,6 +760,117 @@ export class RegistroReprogramacionComponent implements OnInit {
     this.paginaOpciones = 1;
   }
 
+  ngOnDestroy(): void {
+    this.subs.unsubscribe();
+  }
+
+  private inicializarFlujosReactivos(): void {
+    // 1. Cálculo reactivo automático de % de asistencia ante cualquier cambio de docente, curso, fecha u horario
+    this.subs.add(
+      this.disponibilidadTrigger$
+        .pipe(
+          debounceTime(260),
+          map(() => this.firmaDisponibilidadActual()),
+          distinctUntilChanged(),
+          switchMap(firma => {
+            if (!firma || this.alertaRangoHorario) {
+              this.verificandoDisponibilidad = false;
+              this.disponibilidadPresencial = null;
+              this.errorDisponibilidad = '';
+              this.cdr.markForCheck();
+              return of(null);
+            }
+            this.verificandoDisponibilidad = true;
+            this.errorDisponibilidad = '';
+            this.cdr.markForCheck();
+            const payload = this.construirPayload();
+            const obs$ =
+              payload.codCurso && payload.seccion
+                ? this.horarioService.obtenerAsistenciaEstimada({
+                    codCurso: payload.codCurso,
+                    seccion: payload.seccion,
+                    curso: payload.curso,
+                    fecha: payload.fecha,
+                    horaInicio: payload.horaInicio,
+                    horaFin: payload.horaFin
+                  })
+                : this.horarioService.consultarDisponibilidadPresencial(payload);
+            return obs$.pipe(
+              catchError(() => {
+                this.errorDisponibilidad = 'No se pudo consultar el porcentaje de asistencia.';
+                return of(null);
+              })
+            );
+          })
+        )
+        .subscribe(disp => {
+          this.verificandoDisponibilidad = false;
+          if (disp) {
+            this.disponibilidadPresencial = disp;
+          }
+          this.cdr.markForCheck();
+        })
+    );
+
+    // 2. Recomendaciones reactivas de fecha/hora al cambiar docente o curso
+    this.subs.add(
+      this.recomendacionesTrigger$
+        .pipe(
+          debounceTime(260),
+          distinctUntilChanged(),
+          switchMap(clave => {
+            const [doc, cur] = clave.split('|');
+            if (!doc || !cur) {
+              this.cargandoRecomendaciones = false;
+              return of([] as OpcionRecuperacion[]);
+            }
+            this.cargandoRecomendaciones = true;
+            this.cdr.markForCheck();
+            return this.horarioService
+              .recomendarOpcionesRecuperacion(doc, cur)
+              .pipe(catchError(() => of([] as OpcionRecuperacion[])));
+          })
+        )
+        .subscribe(opciones => {
+          this.opcionesRecuperacion = opciones;
+          this.paginaOpciones = 1;
+          this.cargandoRecomendaciones = false;
+          this.cdr.markForCheck();
+        })
+    );
+
+    // 3. Carga reactiva de docente (horarios y carga contractual) mientras el usuario escribe
+    this.subs.add(
+      this.docenteInput$
+        .pipe(debounceTime(260), distinctUntilChanged())
+        .subscribe(cod => {
+          if (cod && this.docentesMap[cod]) {
+            this.modelo.docenteCodigo = cod;
+            this.cargarHorariosDocente();
+          } else if (!cod) {
+            this.horariosDocente = [];
+            this.resumenCargaDocente = null;
+            this.aplicarSesionOrigen(null);
+          }
+          this.cdr.markForCheck();
+        })
+    );
+  }
+
+  private firmaDisponibilidadActual(): string {
+    const doc = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
+    const cur = (this.modelo.curso ?? '').trim().toUpperCase();
+    const codCurso = (this.modelo.codCurso ?? '').trim().toUpperCase();
+    const seccion = (this.modelo.seccion ?? '').trim().toUpperCase();
+    const fecha = (this.modelo.fecha ?? '').trim();
+    const hi = (this.modelo.horaInicio ?? '').trim().slice(0, 5);
+    const hf = (this.modelo.horaFin ?? '').trim().slice(0, 5);
+    if (!doc || !cur || !fecha || !hi || !hf) {
+      return '';
+    }
+    return `${doc}|${codCurso}|${cur}|${seccion}|${fecha}|${hi}|${hf}`;
+  }
+
   cargarRecomendaciones(): void {
     const doc = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
     const cur = (this.modelo.curso ?? '').trim();
@@ -735,24 +878,82 @@ export class RegistroReprogramacionComponent implements OnInit {
       this.opcionesRecuperacion = [];
       return;
     }
-    this.cargandoRecomendaciones = true;
-    this.horarioService.recomendarOpcionesRecuperacion(doc, cur)
-      .pipe(catchError(() => of([] as OpcionRecuperacion[])))
-      .subscribe(opciones => {
-        this.opcionesRecuperacion = opciones;
-        this.paginaOpciones = 1;
-        this.cargandoRecomendaciones = false;
-        this.cdr.markForCheck();
-      });
+    this.recomendacionesTrigger$.next(`${doc}|${cur}`);
   }
 
   seleccionarOpcionRecomendada(op: OpcionRecuperacion): void {
+    this.fechaCalendarioTabla = op.fecha;
     this.modelo.fecha = op.fecha;
     this.modelo.horaInicio = this.hora(op.horaInicio);
     this.modelo.horaFin = this.hora(op.horaFin);
     this.modelo.aula = op.aulaSugerida;
     this.guardarBorrador();
-    this.verificarDisponibilidad();
+    this.abrirModalRapido(
+      op.dia,
+      { inicio: this.hora(op.horaInicio), fin: this.hora(op.horaFin), etiqueta: `${this.hora(op.horaInicio)} – ${this.hora(op.horaFin)}` },
+      op.aulaSugerida,
+      op.fecha
+    );
+  }
+
+  onFechaCalendarioTablaChange(): void {
+    if (!this.fechaCalendarioTabla) {
+      return;
+    }
+    if (this.fechaCalendarioTabla < this.fechaMinimaHoy) {
+      this.fechaCalendarioTabla = this.fechaMinimaHoy;
+    }
+    this.modelo.fecha = this.fechaCalendarioTabla;
+    this.guardarBorrador();
+  }
+
+  esFechaPasadaEnTabla(diaClave: string): boolean {
+    return this.fechaDeDiaEnTabla(diaClave) < this.fechaMinimaHoy;
+  }
+
+  asistenciaEnCelda(diaClave: string, fr: FranjaHoraria): number | null {
+    const fechaIso = this.fechaDeDiaEnTabla(diaClave);
+    const hi = this.hora(fr.inicio);
+    const match = this.opcionesRecuperacion.find(
+      op => op.fecha === fechaIso && this.hora(op.horaInicio) === hi
+    );
+    return match ? match.porcentajeAsistencia : null;
+  }
+
+  private hoyIsoLocal(): string {
+    const d = new Date();
+    const yy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
+  }
+
+  fechaDeDiaEnTabla(diaClave: string): string {
+    const baseStr = this.fechaCalendarioTabla || this.modelo.fecha || this.proximaFechaParaDia('MONDAY');
+    const [y, m, d] = baseStr.split('-').map(Number);
+    if (!y || !m || !d) {
+      return this.proximaFechaParaDia(diaClave);
+    }
+    const base = new Date(y, m - 1, d);
+    const jsDow = base.getDay(); // 0=Dom..6=Sab
+    const diffToMonday = jsDow === 0 ? -6 : 1 - jsDow;
+    const lunes = new Date(base);
+    lunes.setDate(base.getDate() + diffToMonday);
+    const offsets: Record<string, number> = {
+      MONDAY: 0, TUESDAY: 1, WEDNESDAY: 2, THURSDAY: 3, FRIDAY: 4, SATURDAY: 5, SUNDAY: 6
+    };
+    const target = new Date(lunes);
+    target.setDate(lunes.getDate() + (offsets[diaClave] ?? 0));
+    const yy = target.getFullYear();
+    const mm = String(target.getMonth() + 1).padStart(2, '0');
+    const dd = String(target.getDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
+  }
+
+  fechaCortaDeDiaEnTabla(diaClave: string): string {
+    const iso = this.fechaDeDiaEnTabla(diaClave);
+    const [, m, d] = iso.split('-');
+    return d && m ? `${d}/${m}` : '';
   }
 
   get coordinadorDeCarrera(): Coordinador | null {
@@ -959,10 +1160,14 @@ export class RegistroReprogramacionComponent implements OnInit {
     );
   }
 
-  abrirModalRapido(dia: string, franja: FranjaHoraria, salonInicial?: string): void {
+  abrirModalRapido(dia: string, franja: FranjaHoraria, salonInicial?: string, fechaExplicita?: string): void {
+    const fechaObjetivo = fechaExplicita || this.fechaDeDiaEnTabla(dia);
+    if (fechaObjetivo < this.fechaMinimaHoy) {
+      return;
+    }
     this.modalRapidoAbierto = true;
     this.modalDiaClave = dia;
-    this.modalFecha = this.proximaFechaParaDia(dia);
+    this.modalFecha = fechaObjetivo;
     this.modalSemanaAcademica = this.calcularSemanaAcademicaDeFecha(this.modalFecha);
     this.modalHoraInicio = franja.inicio;
     this.modalHoraFin = franja.fin;
@@ -1228,12 +1433,7 @@ export class RegistroReprogramacionComponent implements OnInit {
       return;
     }
     const cod = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
-    if (cod && this.docentesMap[cod]) {
-      this.modelo.docenteCodigo = cod;
-      this.cargarHorariosDocente();
-    } else if (!cod) {
-      this.horariosDocente = [];
-    }
+    this.docenteInput$.next(cod);
     this.guardarBorrador();
   }
 
@@ -1272,7 +1472,18 @@ export class RegistroReprogramacionComponent implements OnInit {
     this.horarioService.horariosDocente(codigo).subscribe({
       next: hs => {
         this.horariosDocente = hs;
-        if (this.fechaOriginal) {
+        if (this.preseleccionadoHorario && hs.length > 0) {
+          const pre = this.preseleccionadoHorario;
+          const exacto = hs.find(h =>
+            (pre.id != null && h.id === pre.id) ||
+            (h.curso?.toLowerCase() === pre.curso?.toLowerCase() &&
+              (h.seccion ?? '') === (pre.seccion ?? '') &&
+              h.dia === pre.dia &&
+              this.hora(h.horaInicio) === this.hora(pre.horaInicio))
+          ) ?? hs.find(h => h.curso?.toLowerCase() === pre.curso?.toLowerCase());
+          this.preseleccionadoHorario = null;
+          this.aplicarSesionOrigen(exacto ?? hs[0]);
+        } else if (this.fechaOriginal) {
           this.onFechaOriginalChange();
         } else if (hs.length > 0) {
           const matchCurso = this.modelo.curso
@@ -1347,6 +1558,11 @@ export class RegistroReprogramacionComponent implements OnInit {
           disponibilidadPresencial: this.disponibilidadPresencial
         });
         this.recargarReprogramaciones();
+        this.horarioService.obtenerCargaDocente(payload.docenteCodigo).pipe(catchError(() => of(null))).subscribe(rc => {
+          this.resumenCargaDocente = rc;
+          this.cdr.markForCheck();
+        });
+        this.disponibilidadTrigger$.next();
         this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => {
@@ -1413,6 +1629,12 @@ export class RegistroReprogramacionComponent implements OnInit {
       sedeFiltro: this.sedeFiltro,
       salonFiltro: this.salonFiltro
     });
+    this.disponibilidadTrigger$.next();
+    const doc = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
+    const cur = (this.modelo.curso ?? '').trim();
+    if (doc && cur) {
+      this.recomendacionesTrigger$.next(`${doc}|${cur}`);
+    }
   }
 
   ubicacionAula(aula?: string): string {

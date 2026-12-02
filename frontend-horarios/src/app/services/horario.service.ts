@@ -46,6 +46,7 @@ export interface Matricula {
 export interface CursoPreseleccionado {
   docenteCodigo: string;
   curso: string;
+  horario?: Horario;
 }
 
 export interface BorradorReprogramacion {

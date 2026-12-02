@@ -560,22 +560,4 @@
     </div>
   }
 
-  <div class="card nav-footer-card">
-    <div class="step-footer" style="margin-top: 0; padding-top: 0; border-top: none;">
-      <button type="button" class="btn btn-secondary" (click)="regresar()">← Regresar</button>
-      <div class="step-footer-right">
-        @if (!soloEstudiante) {
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="!puedeContinuarAReprogramacion"
-            (click)="continuarAReprogramacion()">
-            Continuar a Reprogramación →
-          </button>
-        } @else {
-          <button type="button" class="btn btn-secondary" (click)="cerrarSesion()">Finalizar Consulta</button>
-        }
-      </div>
-    </div>
-  </div>
 </section>
