@@ -1330,6 +1330,104 @@ $white: #FFFFFF;
     color: #FFFFFF;
     border: 1.5px solid #B45309;
   }
+
+  &.asist-cero {
+    background: #64748B;
+    color: #FFFFFF;
+    border: 1.5px solid #475569;
+  }
+}
+
+.unified-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.unified-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.week-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.week-range-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: $black;
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  background: #F1F5F9;
+  border: 1px solid $border;
+}
+
+.unified-loading {
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid $border;
+}
+
+.best-option-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
+
+  &.best-high {
+    background: #ECFDF5;
+    border-bottom-color: #A7F3D0;
+  }
+
+  .best-option-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.83rem;
+    color: $black;
+  }
+
+  .best-star {
+    font-weight: 800;
+    color: #065F46;
+  }
+
+  .best-pct-tag {
+    padding: 0.18rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    background: #D97706;
+    color: #FFFFFF;
+
+    &.alta {
+      background: #047857;
+    }
+  }
+
+  .best-salon-tag {
+    font-size: 0.78rem;
+    color: $secondary;
+  }
+}
+
+.slot-filtered {
+  opacity: 0.38;
+  text-align: center;
+  font-size: 0.75rem;
+  color: $secondary;
+  padding: 0.4rem;
 }
 
 .salon-slots-list {

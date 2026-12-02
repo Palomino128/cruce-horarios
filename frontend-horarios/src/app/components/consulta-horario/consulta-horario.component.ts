@@ -62,11 +62,24 @@ interface BloqueAcademico {
 
 interface EventoCalendario {
   tipo: 'regular' | 'recuperacion';
+  codCurso?: string;
+  seccion?: string;
   curso: string;
   aula: string;
   docenteCodigo: string;
   detalle: string;
   semanaAcademica?: number;
+}
+
+interface CursoAgrupado {
+  clave: string;
+  codCurso?: string;
+  seccion?: string;
+  curso: string;
+  docenteCodigo: string;
+  inscritos: number;
+  aforo: number;
+  sesiones: Horario[];
 }
 
 const DIAS_ES: Record<string, string> = {
@@ -356,13 +369,58 @@ export class ConsultaHorarioComponent implements OnInit {
     });
   }
 
+  get cursosAgrupados(): CursoAgrupado[] {
+    const mapa = new Map<string, CursoAgrupado>();
+    for (const h of this.horariosFiltrados) {
+      const cod = (h.codCurso ?? '').trim().toUpperCase();
+      const sec = (h.seccion ?? '').trim().toUpperCase();
+      const doc = (h.docenteCodigo ?? '').trim().toUpperCase();
+      const clave = `${cod || (h.curso ?? '').trim().toUpperCase()}|${sec}|${doc}`;
+      let grupo = mapa.get(clave);
+      if (!grupo) {
+        grupo = {
+          clave,
+          codCurso: h.codCurso?.trim() || undefined,
+          seccion: h.seccion?.trim() || undefined,
+          curso: h.curso,
+          docenteCodigo: h.docenteCodigo,
+          inscritos: h.inscritos ?? 0,
+          aforo: h.aforo ?? 40,
+          sesiones: []
+        };
+        mapa.set(clave, grupo);
+      }
+      grupo.sesiones.push(h);
+      if ((h.inscritos ?? 0) > grupo.inscritos) {
+        grupo.inscritos = h.inscritos ?? 0;
+      }
+      if ((h.aforo ?? 0) > grupo.aforo) {
+        grupo.aforo = h.aforo ?? 40;
+      }
+    }
+    return Array.from(mapa.values());
+  }
+
   get totalPaginasHorarios(): number {
-    return Math.max(1, Math.ceil(this.horariosFiltrados.length / this.tamPaginaHorarios));
+    return Math.max(1, Math.ceil(this.cursosAgrupados.length / this.tamPaginaHorarios));
   }
 
   get horariosPaginados(): Horario[] {
     const ini = (this.paginaHorarios - 1) * this.tamPaginaHorarios;
     return this.horariosFiltrados.slice(ini, ini + this.tamPaginaHorarios);
+  }
+
+  get cursosAgrupadosPaginados(): CursoAgrupado[] {
+    const ini = (this.paginaHorarios - 1) * this.tamPaginaHorarios;
+    return this.cursosAgrupados.slice(ini, ini + this.tamPaginaHorarios);
+  }
+
+  porcentajeOcupacionGrupo(g: CursoAgrupado): number {
+    return g.aforo > 0 ? Math.min(100, Math.round((g.inscritos * 100) / g.aforo)) : 0;
+  }
+
+  cuposLibresGrupo(g: CursoAgrupado): number {
+    return Math.max(0, g.aforo - g.inscritos);
   }
 
   modalidadClave(h: Horario): string {
@@ -441,6 +499,15 @@ export class ConsultaHorarioComponent implements OnInit {
     return diaClave === 'SUNDAY' && this.aMinutos(bloque.fin) > 14 * 60;
   }
 
+  codigoCursoDe(curso?: string, codExplicito?: string): string {
+    const exp = (codExplicito ?? '').trim();
+    if (exp) return exp;
+    const curNorm = (curso ?? '').trim().toLowerCase();
+    if (!curNorm) return '';
+    const match = this.horarios.find(h => (h.curso ?? '').trim().toLowerCase() === curNorm && h.codCurso?.trim());
+    return match?.codCurso?.trim() ?? '';
+  }
+
   eventosEnCelda(diaClave: string, bloque: BloqueAcademico): EventoCalendario[] {
     const iniB = this.aMinutos(bloque.inicio);
     const finB = this.aMinutos(bloque.fin);
@@ -450,6 +517,8 @@ export class ConsultaHorarioComponent implements OnInit {
       if (h.dia === diaClave && this.solapan(h.horaInicio, h.horaFin, iniB, finB)) {
         eventos.push({
           tipo: 'regular',
+          codCurso: h.codCurso,
+          seccion: h.seccion,
           curso: h.curso,
           aula: h.aula || 'Por asignar',
           docenteCodigo: h.docenteCodigo,
@@ -464,6 +533,8 @@ export class ConsultaHorarioComponent implements OnInit {
       if (diaR === diaClave && this.solapan(r.horaInicio, r.horaFin, iniB, finB)) {
         eventos.push({
           tipo: 'recuperacion',
+          codCurso: this.codigoCursoDe(r.curso, r.codCurso),
+          seccion: r.seccion,
           curso: r.curso,
           aula: r.aula || 'Por asignar',
           docenteCodigo: r.docenteCodigo,

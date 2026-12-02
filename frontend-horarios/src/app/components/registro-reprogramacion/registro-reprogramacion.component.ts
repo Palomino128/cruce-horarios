@@ -372,10 +372,11 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   }
 
   etiquetaOpcionSesion(h: Horario): string {
+    const cod = h.codCurso ? `[${h.codCurso}] ` : '';
     const tipo = this.tipoSalonDeHorario(h) === 'PRACTICA' ? 'PRÁCTICA' : 'TEORÍA';
     const sec = h.seccion ? ` — Sección ${h.seccion}` : '';
     const mod = etiquetaModalidad(h.modalidad);
-    return `${h.curso}${sec} | ${this.diaEs(h.dia)} ${this.hora(h.horaInicio)}-${this.hora(h.horaFin)} | ${tipo} (${mod})`;
+    return `${cod}${h.curso}${sec} | ${this.diaEs(h.dia)} ${this.hora(h.horaInicio)}-${this.hora(h.horaFin)} | ${tipo} (${mod})`;
   }
 
   etiquetaModalidadTexto(modalidad?: string | null): string {
@@ -914,10 +915,64 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   asistenciaEnCelda(diaClave: string, fr: FranjaHoraria): number | null {
     const fechaIso = this.fechaDeDiaEnTabla(diaClave);
     const hi = this.hora(fr.inicio);
-    const match = this.opcionesRecuperacion.find(
+    const matchExacto = this.opcionesRecuperacion.find(
       op => op.fecha === fechaIso && this.hora(op.horaInicio) === hi
     );
-    return match ? match.porcentajeAsistencia : null;
+    if (matchExacto) {
+      return matchExacto.porcentajeAsistencia;
+    }
+    const matchDia = this.opcionesRecuperacion.find(
+      op => op.dia === diaClave && this.hora(op.horaInicio) === hi
+    );
+    return matchDia ? matchDia.porcentajeAsistencia : null;
+  }
+
+  cumpleFiltroAsistenciaCelda(pct: number | null): boolean {
+    if (this.filtroRecomendacion === 'TODAS') {
+      return true;
+    }
+    if (pct === null) {
+      return false;
+    }
+    return this.filtroRecomendacion === 'RECOMENDADAS' ? pct > 50 : pct <= 50;
+  }
+
+  get mejorOpcionRecomendada(): OpcionRecuperacion | null {
+    if (!this.opcionesRecuperacion.length) {
+      return null;
+    }
+    const ordenadas = [...this.opcionesRecuperacion].sort((a, b) => {
+      if (a.recomendada !== b.recomendada) {
+        return a.recomendada ? -1 : 1;
+      }
+      return b.porcentajeAsistencia - a.porcentajeAsistencia;
+    });
+    return ordenadas[0] ?? null;
+  }
+
+  get rangoSemanaTabla(): string {
+    return `${this.fechaCortaDeDiaEnTabla('MONDAY')} – ${this.fechaCortaDeDiaEnTabla('SUNDAY')}`;
+  }
+
+  get puedeRetrocederSemanaTabla(): boolean {
+    return this.fechaDeDiaEnTabla('MONDAY') > this.fechaMinimaHoy;
+  }
+
+  cambiarSemanaTabla(deltaSemanas: number): void {
+    const baseStr = this.fechaCalendarioTabla || this.fechaMinimaHoy;
+    const [y, m, d] = baseStr.split('-').map(Number);
+    if (!y || !m || !d) {
+      return;
+    }
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + deltaSemanas * 7);
+    const yy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const nueva = `${yy}-${mm}-${dd}`;
+    this.fechaCalendarioTabla = nueva < this.fechaMinimaHoy ? this.fechaMinimaHoy : nueva;
+    this.modelo.fecha = this.fechaCalendarioTabla;
+    this.guardarBorrador();
   }
 
   private hoyIsoLocal(): string {

@@ -190,8 +190,8 @@ public class DisponibilidadService {
         String cur = curso.trim();
 
         LocalDate hoy = LocalDate.now();
-        LocalDate inicioRango = hoy.plusDays(1);
-        LocalDate finRango = hoy.plusDays(7);
+        LocalDate inicioRango = hoy;
+        LocalDate finRango = hoy.plusDays(6);
 
         List<HorarioPresencial> horariosDocente = horarioPresencialRepository != null
                 ? horarioPresencialRepository.findByCodDocenteIgnoreCase(doc) : List.of();
@@ -226,7 +226,7 @@ public class DisponibilidadService {
         Map<DayOfWeek, List<HorarioPresencial>> cachePorDia = new HashMap<>();
         boolean usarFallbackPorCurso = false;
 
-        for (int offset = 1; offset <= 7; offset++) {
+        for (int offset = 0; offset <= 6; offset++) {
             LocalDate fecha = hoy.plusDays(offset);
             DayOfWeek dia = fecha.getDayOfWeek();
             List<HorarioPresencial> horariosDia = cachePorDia.computeIfAbsent(dia, d ->
@@ -234,7 +234,7 @@ public class DisponibilidadService {
                             ? horarioPresencialRepository.findByDiaClaseIgnoreCase(sedeAulaResolver.diaEnEspanol(d))
                             : List.of());
 
-            if (offset == 1 && (horariosDia == null || horariosDia.isEmpty()) && !estudiantesUnicos.isEmpty()) {
+            if (offset == 0 && (horariosDia == null || horariosDia.isEmpty()) && !estudiantesUnicos.isEmpty()) {
                 usarFallbackPorCurso = true;
             }
 
@@ -256,10 +256,9 @@ public class DisponibilidadService {
                 candidata.setHoraInicio(hi);
                 candidata.setHoraFin(hf);
 
-                if (validadorCruceService.buscarCruceEnHorariosPresenciales(horariosDocente, candidata).isPresent()
-                        || validadorCruceService.buscarCruceEnReprogramaciones(reprogsDocente, candidata).isPresent()) {
-                    continue;
-                }
+                boolean docenteOcupado =
+                        validadorCruceService.buscarCruceEnHorariosPresenciales(horariosDocente, candidata).isPresent()
+                        || validadorCruceService.buscarCruceEnReprogramaciones(reprogsDocente, candidata).isPresent();
 
                 String aulaLibre = salonesBase.stream()
                         .filter(aula -> salonLibre(aula, fecha, hi, hf, horariosDia, reprogsDelDia))
@@ -272,7 +271,7 @@ public class DisponibilidadService {
                                 estudiantesUnicos, matsPorEstudiante, horariosDia, reprogsDelDia,
                                 null, cur, fecha, hi, hf);
                 double porcentaje = disp.porcentajeAsistencia();
-                boolean recomendada = porcentaje > 50.0;
+                boolean recomendada = !docenteOcupado && porcentaje > 50.0;
 
                 opciones.add(new CruceHorarioService.OpcionRecuperacion(
                         fecha.toString(),

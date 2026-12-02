@@ -91,7 +91,8 @@ class CargaDocenteServiceTest {
         CruceHorarioService.ResumenCargaDocente resumen = cargaDocenteService.calcularResumenCargaDocente("DOC-500");
         assertEquals(2.0, resumen.horasRegularesSemana());
         assertEquals(2.0, resumen.horasRecuperacion());
-        assertEquals(4.0, resumen.cargaTotal());
+        assertEquals(2.0, resumen.cargaTotal());
+        assertEquals(26.0, resumen.margenDisponible());
         assertEquals("TIEMPO_PARCIAL", resumen.tipoContrato());
         assertFalse(resumen.excedeLimite());
     }

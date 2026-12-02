@@ -22,7 +22,8 @@ import java.util.Set;
 
 /**
  * Calcula la carga horaria regular deduplicada por curso|seccion|dia|horaInicio|horaFin,
- * suma reprogramaciones activas (aprobadas/pendientes) y valida topes contractuales
+ * reporta las horas de recuperación registradas aparte (sin sumarlas a la carga contractual,
+ * ya que reemplazan clases perdidas) y valida topes contractuales
  * (<= 28 hrs Tiempo Parcial y 33 a 38 hrs Tiempo Completo).
  */
 @Service
@@ -148,7 +149,8 @@ public class CargaDocenteService {
             }
         }
 
-        double cargaTotal = Math.round((horasReg + horasRecup) * 10.0) / 10.0;
+        // Las horas de recuperación reemplazan una clase perdida, por lo que no se suman a la carga contractual total
+        double cargaTotal = horasReg;
         double margen = Math.round((contrato.getHorasMaximas() - cargaTotal) * 10.0) / 10.0;
         Optional<String> alerta = validarLimiteHorasContrato(contrato, cargaTotal);
         boolean excede = cargaTotal > contrato.getHorasMaximas();

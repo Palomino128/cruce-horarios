@@ -75,7 +75,7 @@
           @for (h of cargaDelDia; track $index) {
           <li>
             <span class="time">{{ hora(h.horaInicio) }} – {{ hora(h.horaFin) }}</span>
-            <span class="course">{{ h.curso }}</span>
+            <span class="course">{{ h.codCurso ? h.codCurso + ' — ' : '' }}{{ h.curso }}{{ h.seccion ? ' (Sec. ' + h.seccion + ')' : '' }}</span>
             <span class="meta">{{ h.docenteCodigo }} · Salón {{ h.aula || 'Por asignar' }} ({{
               ubicacionAulaCorta(h.aula) }})</span>
           </li>
@@ -228,118 +228,64 @@
     </article>
   </div>
 
-  <!-- RECOMENDACIONES DE FECHA Y HORA (TODAS LAS OPCIONES VISIBLES: >50% Y <=50%) -->
-  <article class="card reco-card">
-    <header class="card-head head-sky">
+  <!-- Tabla semanal unificada: Opciones de Fecha/Hora (% Asistencia) + Salones Disponibles -->
+  <article class="card matrix-card">
+    <header class="card-head matrix-head unified-head">
       <div>
-        <h3>Opciones de Fecha y Hora para Recuperar la Clase (% de Asistencia)</h3>
-        <span class="card-sub">Se recomiendan las opciones con asistencia &gt; 50%, pero se muestran todas las
-          alternativas (altas y bajas).</span>
+        <h3>Salones Disponibles y % de Asistencia (Lunes a Domingo)</h3>
+        <span class="card-sub">Evalúa el % de asistencia por franja y haz clic en cualquier salón libre para programar la recuperación.</span>
       </div>
-      <div class="reco-tabs">
-        <button type="button" class="tab-btn" [class.active]="filtroRecomendacion === 'TODAS'"
-          (click)="cambiarFiltroRecomendacion('TODAS')">
-          Todas
-        </button>
-        <button type="button" class="tab-btn" [class.active]="filtroRecomendacion === 'RECOMENDADAS'"
-          (click)="cambiarFiltroRecomendacion('RECOMENDADAS')">
-          Recomendadas (&gt; 50%)
-        </button>
-        <button type="button" class="tab-btn" [class.active]="filtroRecomendacion === 'BAJAS'"
-          (click)="cambiarFiltroRecomendacion('BAJAS')">
-          Asistencia ≤ 50%
-        </button>
-        <button type="button" class="tab-btn" (click)="cargarRecomendaciones()"
-          [disabled]="cargandoRecomendaciones || !modelo.docenteCodigo || !modelo.curso">
-          {{ cargandoRecomendaciones ? 'Evaluando…' : 'Actualizar' }}
-        </button>
+
+      <div class="unified-controls">
+        <div class="week-nav">
+          <button type="button" class="tab-btn" [disabled]="!puedeRetrocederSemanaTabla" (click)="cambiarSemanaTabla(-1)">
+            ← Anterior
+          </button>
+          <span class="week-range-label">Semana {{ rangoSemanaTabla }}</span>
+          <button type="button" class="tab-btn" (click)="cambiarSemanaTabla(1)">
+            Siguiente →
+          </button>
+        </div>
+
+        <div class="reco-tabs">
+          <button type="button" class="tab-btn" [class.active]="filtroRecomendacion === 'TODAS'"
+            (click)="cambiarFiltroRecomendacion('TODAS')">
+            Todas
+          </button>
+          <button type="button" class="tab-btn" [class.active]="filtroRecomendacion === 'RECOMENDADAS'"
+            (click)="cambiarFiltroRecomendacion('RECOMENDADAS')">
+            Recomendadas (&gt; 50%)
+          </button>
+          <button type="button" class="tab-btn" [class.active]="filtroRecomendacion === 'BAJAS'"
+            (click)="cambiarFiltroRecomendacion('BAJAS')">
+            Asistencia ≤ 50%
+          </button>
+          <button type="button" class="tab-btn" (click)="cargarRecomendaciones()"
+            [disabled]="cargandoRecomendaciones || !modelo.docenteCodigo || !modelo.curso">
+            {{ cargandoRecomendaciones ? 'Evaluando…' : 'Actualizar' }}
+          </button>
+        </div>
       </div>
     </header>
 
     @if (cargandoRecomendaciones) {
-    <div class="loading-state">
+    <div class="loading-state unified-loading">
       <span class="spinner"></span>
-      <span>Evaluando todas las fechas y franjas horarias según los alumnos matriculados…</span>
+      <span>Evaluando el porcentaje de asistencia de los alumnos matriculados en cada franja…</span>
     </div>
-    } @else if (opcionesPaginadas.length) {
-    <div class="table-wrap">
-      <table class="reco-table">
-        <thead>
-          <tr>
-            <th>FECHA</th>
-            <th>DÍA</th>
-            <th>HORARIO</th>
-            <th>SALÓN LIBRE</th>
-            <th>ASISTENCIA ESTIMADA</th>
-            <th>RECOMENDACIÓN</th>
-            <th>ACCIÓN</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (op of opcionesPaginadas; track op.fecha + op.horaInicio) {
-          <tr [class.row-recommended]="op.recomendada">
-            <td class="bold-cell">{{ fechaEs(op.fecha) }}</td>
-            <td>{{ diaEs(op.dia) }}</td>
-            <td>{{ hora(op.horaInicio) }} – {{ hora(op.horaFin) }}</td>
-            <td>
-              <div class="aula-reco-cell">
-                <span class="badge badge-info">{{ op.aulaSugerida }}</span>
-                <small class="aula-sub-tag" [class.is-sub]="esAulaSubterranea(op.aulaSugerida)">
-                  {{ ubicacionAulaCorta(op.aulaSugerida) }}
-                </small>
-              </div>
-            </td>
-            <td>
-              <div class="pct-cell">
-                <strong>{{ op.porcentajeAsistencia }}%</strong>
-                <div class="mini-bar">
-                  <div class="mini-fill" [class.low]="!op.recomendada" [style.width.%]="op.porcentajeAsistencia"></div>
-                </div>
-              </div>
-            </td>
-            <td>
-              @if (op.recomendada) {
-              <span class="badge badge-success">✔ Recomendada (&gt; 50%)</span>
-              } @else {
-              <span class="badge badge-warning">Asistencia ≤ 50%</span>
-              }
-            </td>
-            <td>
-              <button type="button" class="btn-use-option" (click)="seleccionarOpcionRecomendada(op)">
-                Elegir horario
-              </button>
-            </td>
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-
-    <div class="pagination-bar">
-      <span>Mostrando {{ opcionesPaginadas.length }} de {{ opcionesFiltradas.length }} opciones evaluadas</span>
-      <div class="pagination-controls">
-        <button type="button" class="page-btn" [disabled]="paginaOpciones <= 1"
-          (click)="paginaOpciones = paginaOpciones - 1">← Anterior</button>
-        <span class="page-indicator">Página {{ paginaOpciones }} de {{ totalPaginasOpciones }}</span>
-        <button type="button" class="page-btn" [disabled]="paginaOpciones >= totalPaginasOpciones"
-          (click)="paginaOpciones = paginaOpciones + 1">Siguiente →</button>
+    } @else if (mejorOpcionRecomendada; as best) {
+    <div class="best-option-strip" [class.best-high]="best.porcentajeAsistencia > 50">
+      <div class="best-option-info">
+        <span class="best-star">★ Mejor opción</span>
+        <strong>{{ diaEs(best.dia) }} {{ fechaEs(best.fecha) }} · {{ hora(best.horaInicio) }} – {{ hora(best.horaFin) }}</strong>
+        <span class="best-pct-tag" [class.alta]="best.porcentajeAsistencia > 50">{{ best.porcentajeAsistencia }}% asistencia</span>
+        <span class="best-salon-tag">Salón {{ best.aulaSugerida }} ({{ ubicacionAulaCorta(best.aulaSugerida) }})</span>
       </div>
+      <button type="button" class="btn-use-option" (click)="seleccionarOpcionRecomendada(best)">
+        Elegir directo
+      </button>
     </div>
-    } @else {
-    <p class="empty-reco">Seleccione un docente y un curso para evaluar el porcentaje de asistencia en todas las fechas
-      y horarios disponibles.</p>
     }
-  </article>
-
-  <!-- Tabla semanal de disponibilidad de salones de Lunes a Domingo -->
-  <article class="card matrix-card">
-    <header class="card-head matrix-head">
-      <div>
-        <h3>Salones Disponibles de Lunes a Domingo</h3>
-        <span class="card-sub">Se muestran únicamente los salones disponibles por franja horaria. Haz clic en cualquier bloque
-          libre para programar la recuperación.</span>
-      </div>
-    </header>
 
     <div class="matrix-wrap">
       <table class="salones-table">
@@ -369,50 +315,63 @@
               <div class="slot slot-closed">
                 <span>Fecha pasada</span>
               </div>
-              } @else if (!filtroEsGeneral) {
-              @if (!ocupacionDeSalonEnCelda(salonFiltro, d.clave, fr)) {
-              <div class="slot-summary">
-                @if (asistenciaEnCelda(d.clave, fr); as pct) {
-                <div class="asistencia-pill-box" [class.asist-alta]="pct > 50" [class.asist-baja]="pct <= 50">
-                  <strong>{{ pct }}% asistencia</strong>
+              } @else {
+                @let pct = asistenciaEnCelda(d.clave, fr);
+                @if (!cumpleFiltroAsistenciaCelda(pct)) {
+                <div class="slot slot-filtered">
+                  <span>—</span>
                 </div>
-                }
-                <button type="button" class="salon-slot-card"
-                  title="Clic para recuperar clase en {{ salonFiltro }}"
-                  (click)="abrirModalRapido(d.clave, fr, salonFiltro)">
-                  <span class="salon-slot-code">✔ {{ salonFiltro }}</span>
-                  <small class="salon-slot-loc">{{ ubicacionAulaCorta(salonFiltro) }}</small>
-                </button>
-              </div>
-              } @else {
-              <div class="slot slot-closed">
-                <span>—</span>
-              </div>
-              }
-              } @else {
-              <div class="slot-summary">
-                @if (salonesPrincipalesDisponibles(d.clave, fr); as disp) {
-                @if (disp.length) {
-                  @if (asistenciaEnCelda(d.clave, fr); as pct) {
-                  <div class="asistencia-pill-box" [class.asist-alta]="pct > 50" [class.asist-baja]="pct <= 50">
-                    <strong>{{ pct }}% asistencia</strong>
+                } @else if (!filtroEsGeneral) {
+                  @if (!ocupacionDeSalonEnCelda(salonFiltro, d.clave, fr)) {
+                  <div class="slot-summary">
+                    @if (pct !== null) {
+                    <div class="asistencia-pill-box"
+                      [class.asist-alta]="pct > 50"
+                      [class.asist-baja]="pct > 0 && pct <= 50"
+                      [class.asist-cero]="pct === 0">
+                      <strong>{{ pct }}% asistencia</strong>
+                    </div>
+                    }
+                    <button type="button" class="salon-slot-card"
+                      title="Clic para recuperar clase en {{ salonFiltro }}"
+                      (click)="abrirModalRapido(d.clave, fr, salonFiltro)">
+                      <span class="salon-slot-code">✔ {{ salonFiltro }}</span>
+                      <small class="salon-slot-loc">{{ ubicacionAulaCorta(salonFiltro) }}</small>
+                    </button>
+                  </div>
+                  } @else {
+                  <div class="slot slot-closed">
+                    <span>—</span>
                   </div>
                   }
-                  <div class="salon-slots-list">
-                    @for (sal of disp; track sal) {
-                    <button type="button" class="salon-slot-card"
-                      title="Clic para recuperar clase en {{ sal }}"
-                      (click)="abrirModalRapido(d.clave, fr, sal)">
-                      <span class="salon-slot-code">✔ {{ sal }}</span>
-                      <small class="salon-slot-loc">{{ ubicacionAulaCorta(sal) }}</small>
-                    </button>
-                    }
-                  </div>
                 } @else {
-                <span class="empty">—</span>
+                <div class="slot-summary">
+                  @if (salonesPrincipalesDisponibles(d.clave, fr); as disp) {
+                    @if (disp.length) {
+                      @if (pct !== null) {
+                      <div class="asistencia-pill-box"
+                        [class.asist-alta]="pct > 50"
+                        [class.asist-baja]="pct > 0 && pct <= 50"
+                        [class.asist-cero]="pct === 0">
+                        <strong>{{ pct }}% asistencia</strong>
+                      </div>
+                      }
+                      <div class="salon-slots-list">
+                        @for (sal of disp; track sal) {
+                        <button type="button" class="salon-slot-card"
+                          title="Clic para recuperar clase en {{ sal }}"
+                          (click)="abrirModalRapido(d.clave, fr, sal)">
+                          <span class="salon-slot-code">✔ {{ sal }}</span>
+                          <small class="salon-slot-loc">{{ ubicacionAulaCorta(sal) }}</small>
+                        </button>
+                        }
+                      </div>
+                    } @else {
+                    <span class="empty">—</span>
+                    }
+                  }
+                </div>
                 }
-                }
-              </div>
               }
             </td>
             }

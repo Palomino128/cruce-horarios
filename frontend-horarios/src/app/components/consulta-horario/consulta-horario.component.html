@@ -323,7 +323,7 @@
                             <span class="badge ev-badge" [class.badge-clase-regular]="ev.tipo === 'regular'" [class.badge-clase-recuperacion]="ev.tipo === 'recuperacion'">
                               {{ ev.tipo === 'recuperacion' ? 'RECUPERACIÓN · SEM ' + (ev.semanaAcademica || 1) : 'CLASE REGULAR' }}
                             </span>
-                            <strong>{{ ev.curso }}</strong>
+                            <strong>{{ ev.codCurso ? ev.codCurso + ' — ' : '' }}{{ ev.curso }}{{ ev.seccion ? ' (Sec. ' + ev.seccion + ')' : '' }}</strong>
                             <span>{{ ev.aula }} · {{ ev.docenteCodigo }}</span>
                             <small>{{ etiquetaAulaCorta(ev.aula) }} · {{ ev.detalle }}</small>
                           </div>
@@ -369,16 +369,15 @@
           </div>
         </header>
 
-        @if (horariosFiltrados.length) {
+        @if (cursosAgrupados.length) {
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>CURSO</th>
                   <th>DOCENTE (CÓDIGO)</th>
-                  <th>MODALIDAD / TIPO</th>
-                  <th>DÍA Y HORARIO</th>
-                  <th>SALÓN / AULA</th>
+                  <th>TEORÍA / PRÁCTICA</th>
+                  <th>DÍA, HORARIO Y SALÓN ASIGNADO</th>
                   <th>ALUMNOS / AFORO</th>
                   @if (!soloEstudiante) {
                     <th>ACCIÓN</th>
@@ -386,61 +385,86 @@
                 </tr>
               </thead>
               <tbody>
-                @for (h of horariosPaginados; track $index) {
+                @for (g of cursosAgrupadosPaginados; track g.clave) {
                   <tr class="row-regular">
                     <td class="curso">
-                      <span class="badge badge-clase-regular">CLASE REGULAR</span>
-                      <div>{{ h.curso }}</div>
+                      <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;margin-bottom:0.2rem;">
+                        <span class="badge badge-clase-regular">CLASE REGULAR</span>
+                        @if (g.codCurso) {
+                          <span class="badge badge-info">{{ g.codCurso }}</span>
+                        }
+                        @if (g.seccion) {
+                          <span class="badge badge-navy">Sec. {{ g.seccion }}</span>
+                        }
+                      </div>
+                      <div>{{ g.curso }}</div>
+                      <small class="aula-sede-sub">{{ g.sesiones.length }} sesión(es) por semana</small>
                     </td>
                     <td>
                       <div class="docente-cell">
-                        <span class="badge badge-navy">{{ h.docenteCodigo }}</span>
-                        <span>{{ nombreDocente(h.docenteCodigo) }}</span>
+                        <span class="badge badge-navy">{{ g.docenteCodigo }}</span>
+                        <span>{{ nombreDocente(g.docenteCodigo) }}</span>
                       </div>
                     </td>
                     <td>
-                      <div class="aula-stack">
-                        <span class="badge" [class.badge-teoria]="tipoSalonClave(h) === 'TEORIA'" [class.badge-practica]="tipoSalonClave(h) === 'PRACTICA'">
-                          {{ tipoSalonClave(h) === 'PRACTICA' ? 'PRÁCTICA' : 'TEORÍA' }}
-                        </span>
-                        <span class="badge"
-                              [class.badge-info]="modalidadClave(h) === 'PRESENCIAL'"
-                              [class.badge-remoto]="modalidadClave(h) === 'REMOTO'"
-                              [class.badge-semi]="modalidadClave(h) === 'SEMIPRESENCIAL'">
-                          {{ modalidadEtiqueta(h.modalidad) }}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <strong>{{ diaEs(h.dia) }}</strong>
-                      <div class="aula-sede-sub">{{ hora(h.horaInicio) }} – {{ hora(h.horaFin) }}</div>
-                    </td>
-                    <td>
-                      <div class="aula-stack">
-                        @if (esVirtual(h.aula)) {
-                          <span class="badge badge-virtual">🖥 {{ h.aula }} · AULA VIRTUAL</span>
-                        } @else {
-                          <span class="badge badge-fisica">{{ h.aula || 'Por asignar' }} · AULA FÍSICA</span>
+                      <div class="session-subrows">
+                        @for (s of g.sesiones; track $index) {
+                          <div class="session-subrow">
+                            <span class="badge" [class.badge-teoria]="tipoSalonClave(s) === 'TEORIA'" [class.badge-practica]="tipoSalonClave(s) === 'PRACTICA'">
+                              {{ tipoSalonClave(s) === 'PRACTICA' ? 'PRÁCTICA' : 'TEORÍA' }}
+                            </span>
+                            <span class="badge"
+                                  [class.badge-info]="modalidadClave(s) === 'PRESENCIAL'"
+                                  [class.badge-remoto]="modalidadClave(s) === 'REMOTO'"
+                                  [class.badge-semi]="modalidadClave(s) === 'SEMIPRESENCIAL'">
+                              {{ modalidadEtiqueta(s.modalidad) }}
+                            </span>
+                          </div>
                         }
-                        <small class="aula-sede-sub" [class.is-subterranea]="esAulaSubterranea(h.aula)">
-                          {{ etiquetaAulaSede(h.aula) }}
-                        </small>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="session-subrows">
+                        @for (s of g.sesiones; track $index) {
+                          <div class="session-subrow session-day-room">
+                            <div class="sdr-day">
+                              <strong>{{ diaEs(s.dia) }}</strong>
+                              <span>{{ hora(s.horaInicio) }} – {{ hora(s.horaFin) }}</span>
+                            </div>
+                            <div class="sdr-room">
+                              @if (esVirtual(s.aula)) {
+                                <span class="badge badge-virtual">🖥 {{ s.aula }} · VIRTUAL</span>
+                              } @else {
+                                <span class="badge badge-fisica">{{ s.aula || 'Por asignar' }}</span>
+                              }
+                              <small class="aula-sede-sub" [class.is-subterranea]="esAulaSubterranea(s.aula)">
+                                {{ etiquetaAulaSede(s.aula) }}
+                              </small>
+                            </div>
+                          </div>
+                        }
                       </div>
                     </td>
                     <td>
                       <div class="cap-mini">
-                        <strong>{{ h.inscritos ?? 0 }} / {{ h.aforo ?? 40 }} alumnos</strong>
+                        <strong>{{ g.inscritos }} / {{ g.aforo }} alumnos</strong>
                         <div class="cap-mini-bar">
-                          <div class="cap-mini-fill" [style.width.%]="porcentajeOcupacion(h)"></div>
+                          <div class="cap-mini-fill" [style.width.%]="porcentajeOcupacionGrupo(g)"></div>
                         </div>
-                        <small class="aula-sede-sub">{{ cuposLibres(h) }} cupos libres</small>
+                        <small class="aula-sede-sub">{{ cuposLibresGrupo(g) }} cupos libres</small>
                       </div>
                     </td>
                     @if (!soloEstudiante) {
                       <td>
-                        <button type="button" class="btn-row-action" (click)="irARecuperarCurso(h)">
-                          Reprogramar →
-                        </button>
+                        <div class="session-subrows">
+                          @for (s of g.sesiones; track $index) {
+                            <div class="session-subrow">
+                              <button type="button" class="btn-row-action" (click)="irARecuperarCurso(s)">
+                                Reprogramar →
+                              </button>
+                            </div>
+                          }
+                        </div>
                       </td>
                     }
                   </tr>
@@ -450,7 +474,7 @@
           </div>
 
           <div class="pagination-bar">
-            <span>Mostrando {{ horariosPaginados.length }} de {{ horarios.length }} horarios</span>
+            <span>Mostrando {{ cursosAgrupadosPaginados.length }} de {{ cursosAgrupados.length }} cursos ({{ horariosFiltrados.length }} sesiones)</span>
             <div class="pagination-controls">
               <button type="button" class="page-btn" [disabled]="paginaHorarios <= 1" (click)="cambiarPaginaHorarios(-1)">
                 ← Anterior
@@ -492,7 +516,15 @@
                 @for (r of reprogramacionesPaginadas; track $index) {
                   <tr class="row-recuperacion">
                     <td class="curso">
-                      <span class="badge badge-clase-recuperacion">RECUPERACIÓN · SEM {{ r.semanaAcademica || calcularSemanaDeFecha(r.fecha) }}</span>
+                      <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;margin-bottom:0.2rem;">
+                        <span class="badge badge-clase-recuperacion">RECUPERACIÓN · SEM {{ r.semanaAcademica || calcularSemanaDeFecha(r.fecha) }}</span>
+                        @if (codigoCursoDe(r.curso, r.codCurso); as cod) {
+                          <span class="badge badge-info">{{ cod }}</span>
+                        }
+                        @if (r.seccion) {
+                          <span class="badge badge-navy">Sec. {{ r.seccion }}</span>
+                        }
+                      </div>
                       <div>{{ r.curso }}</div>
                       @if (r.motivo) {
                         <small class="motivo-sub">{{ r.motivo }}</small>
