@@ -225,10 +225,22 @@ export class HorarioService {
     return this.http.post<DisponibilidadPresencial>(`${this.api}/disponibilidad-presencial`, r);
   }
 
-  recomendarOpcionesRecuperacion(docenteCodigo: string, curso: string): Observable<OpcionRecuperacion[]> {
-    const d = encodeURIComponent(docenteCodigo.trim().toUpperCase());
-    const c = encodeURIComponent(curso.trim());
-    return this.http.get<OpcionRecuperacion[]>(`${this.api}/recomendaciones?docenteCodigo=${d}&curso=${c}`);
+  recomendarOpcionesRecuperacion(
+    docenteCodigo: string,
+    curso: string,
+    codCurso?: string,
+    seccion?: string
+  ): Observable<OpcionRecuperacion[]> {
+    let params = new HttpParams()
+      .set('docenteCodigo', docenteCodigo.trim().toUpperCase())
+      .set('curso', curso.trim());
+    if (codCurso?.trim()) {
+      params = params.set('codCurso', codCurso.trim());
+    }
+    if (seccion?.trim()) {
+      params = params.set('seccion', seccion.trim());
+    }
+    return this.http.get<OpcionRecuperacion[]>(`${this.api}/recomendaciones`, { params });
   }
 
   setUltimaReprogramacion(r: Reprogramacion | null): void {

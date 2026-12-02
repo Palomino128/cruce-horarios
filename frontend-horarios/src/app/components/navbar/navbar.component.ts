@@ -3,6 +3,7 @@ import { Location } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, Subscription } from 'rxjs';
 import { HorarioService, RolUsuario, SesionUsuario } from '../../services/horario.service';
+import { NotificacionItem, NotificacionService } from '../../services/notificacion.service';
 
 interface NavEnlace {
   ruta: string;
@@ -31,10 +32,17 @@ export class NavbarComponent implements OnInit, OnDestroy {
   rutaActual = '/login';
   menuAbierto = false;
 
+  notificaciones: NotificacionItem[] = [];
+  noLeidasCount = 0;
+  panelNotifAbierto = false;
+  toastNotificacion: NotificacionItem | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
   private subs = new Subscription();
 
   constructor(
     private horarioService: HorarioService,
+    private notificacionService: NotificacionService,
     private router: Router,
     private location: Location,
     private cdr: ChangeDetectorRef
@@ -43,6 +51,24 @@ export class NavbarComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.subs.add(
+      this.notificacionService.notificaciones$.subscribe(lista => {
+        this.notificaciones = lista;
+        this.noLeidasCount = lista.filter(n => !n.leida).length;
+        this.cdr.markForCheck();
+      })
+    );
+    this.subs.add(
+      this.notificacionService.nuevaAlerta$.subscribe(n => {
+        this.toastNotificacion = n;
+        if (this.toastTimer) clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+          this.toastNotificacion = null;
+          this.cdr.markForCheck();
+        }, 7000);
+        this.cdr.markForCheck();
+      })
+    );
     this.subs.add(
       this.horarioService.rolActivo$.subscribe(rol => {
         this.rolActivo = rol;
@@ -67,7 +93,46 @@ export class NavbarComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
     this.subs.unsubscribe();
+  }
+
+  toggleNotificaciones(): void {
+    this.panelNotifAbierto = !this.panelNotifAbierto;
+    if (this.panelNotifAbierto) {
+      this.notificacionService.refrescarAhora();
+    }
+  }
+
+  abrirNotificacion(n: NotificacionItem): void {
+    if (!n.leida) {
+      this.notificacionService.marcarLeida(n.id);
+    }
+    this.panelNotifAbierto = false;
+    this.toastNotificacion = null;
+    if (this.sesionActiva?.rol === 'Coordinador Académico') {
+      this.router.navigate(['/gestion-usuarios']);
+    } else if (this.sesionActiva?.rol === 'Estudiante') {
+      this.router.navigate(['/consulta-horario']);
+    } else {
+      this.router.navigate(['/confirmacion']);
+    }
+  }
+
+  marcarTodasNotificacionesLeidas(): void {
+    this.notificacionService.marcarTodasLeidas();
+  }
+
+  cerrarToastNotif(): void {
+    this.toastNotificacion = null;
+  }
+
+  fechaHoraCorta(iso?: string): string {
+    if (!iso) return '';
+    const [fecha, horaRaw] = iso.split('T');
+    const [, m, d] = (fecha ?? '').split('-');
+    const hhmm = (horaRaw ?? '').slice(0, 5);
+    return d && m ? `${d}/${m} ${hhmm}` : iso;
   }
 
   get enPantallaAcceso(): boolean {

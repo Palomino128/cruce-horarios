@@ -16,6 +16,56 @@
 
     <div class="user-profile">
       @if (mostrarUsuarioYMenu) {
+        <div class="notif-wrap">
+          <button
+            type="button"
+            class="btn-notif"
+            [class.has-unread]="noLeidasCount > 0"
+            (click)="toggleNotificaciones()"
+            aria-label="Notificaciones"
+            title="Notificaciones de reprogramación">
+            🔔
+            @if (noLeidasCount > 0) {
+              <span class="notif-badge">{{ noLeidasCount > 9 ? '9+' : noLeidasCount }}</span>
+            }
+          </button>
+
+          @if (panelNotifAbierto) {
+            <div class="notif-dropdown" role="dialog" aria-label="Bandeja de notificaciones">
+              <div class="notif-head">
+                <strong>Notificaciones ({{ noLeidasCount }} sin leer)</strong>
+                @if (noLeidasCount > 0) {
+                  <button type="button" class="notif-mark-all" (click)="marcarTodasNotificacionesLeidas()">
+                    Marcar todas leídas
+                  </button>
+                }
+              </div>
+              <div class="notif-list">
+                @if (notificaciones.length) {
+                  @for (n of notificaciones; track n.id) {
+                    <button
+                      type="button"
+                      class="notif-item"
+                      [class.unread]="!n.leida"
+                      [class.tipo-ok]="n.tipo === 'CONFIRMADA'"
+                      [class.tipo-err]="n.tipo === 'RECHAZADA'"
+                      [class.tipo-sol]="n.tipo === 'SOLICITUD'"
+                      (click)="abrirNotificacion(n)">
+                      <div class="notif-item-top">
+                        <strong>{{ n.titulo }}</strong>
+                        <small>{{ fechaHoraCorta(n.creadaEn) }}</small>
+                      </div>
+                      <p>{{ n.mensaje }}</p>
+                    </button>
+                  }
+                } @else {
+                  <div class="notif-empty">No tienes notificaciones registradas todavía.</div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
         <div class="user-info">
           <span class="user-name">{{ nombreUsuario }}</span>
           <span class="user-role-badge">{{ sesionActiva!.rol }}</span>
@@ -72,3 +122,18 @@
     </div>
   }
 </header>
+
+@if (toastNotificacion; as tn) {
+  <div
+    class="live-notif-toast"
+    [class.tipo-ok]="tn.tipo === 'CONFIRMADA'"
+    [class.tipo-err]="tn.tipo === 'RECHAZADA'"
+    [class.tipo-sol]="tn.tipo === 'SOLICITUD'"
+    role="status">
+    <div class="lnt-body" (click)="abrirNotificacion(tn)">
+      <strong>🔔 {{ tn.titulo }}</strong>
+      <p>{{ tn.mensaje }}</p>
+    </div>
+    <button type="button" class="lnt-close" (click)="cerrarToastNotif()" aria-label="Cerrar">✕</button>
+  </div>
+}

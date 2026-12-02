@@ -1,10 +1,10 @@
 $red: #C8102E;
-$red-hover: #A50D26;
-$red-soft: #FFF5F6;
-$black: #111111;
+$red-hover: #9E0B22;
+$red-soft: #FFF1F2;
+$black: #111827;
 $secondary: #4B5563;
 $border: #E5E7EB;
-$subtle: #F3F4F6;
+$subtle: #F1F5F9;
 $white: #FFFFFF;
 
 .gestion-wrapper {
@@ -96,11 +96,11 @@ $white: #FFFFFF;
   border-left: 4px solid $red;
 
   &.kpi-approved {
-    border-left-color: #065F46;
+    border-left-color: #059669;
   }
 
   &.kpi-rejected {
-    border-left-color: #991B1B;
+    border-left-color: #B91C1C;
   }
 
   .kpi-lbl {

@@ -87,13 +87,15 @@ public class HorarioController {
         return ResponseEntity.ok(ReprogramacionResponseDTO.fromEntity(guardada));
     }
 
-    @Operation(summary = "PUT /api/horarios/reprogramaciones/{id}/rechazar", description = "Rechaza una solicitud de reprogramación registrando la observación académica")
+    @Operation(summary = "PUT /api/horarios/reprogramaciones/{id}/rechazar", description = "Rechaza una solicitud de reprogramación registrando el motivo obligatorio del rechazo")
     @PutMapping("/reprogramaciones/{id}/rechazar")
     @PreAuthorize("hasAnyRole('DOCENTE', 'COORDINADOR')")
     public ResponseEntity<ReprogramacionResponseDTO> rechazarReprogramacion(
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, String> body) {
-        String obs = body != null ? body.get("observacion") : null;
+        String obs = body != null
+                ? (body.get("observacion") != null ? body.get("observacion") : body.get("motivoRechazo"))
+                : null;
         Reprogramacion guardada = cruceHorarioService.rechazarReprogramacion(id, obs);
         return ResponseEntity.ok(ReprogramacionResponseDTO.fromEntity(guardada));
     }
@@ -155,8 +157,10 @@ public class HorarioController {
     @GetMapping("/recomendaciones")
     public List<CruceHorarioService.OpcionRecuperacion> recomendarOpciones(
             @RequestParam String docenteCodigo,
-            @RequestParam String curso) {
-        return cruceHorarioService.recomendarOpcionesRecuperacion(docenteCodigo, curso);
+            @RequestParam String curso,
+            @RequestParam(required = false, defaultValue = "") String codCurso,
+            @RequestParam(required = false, defaultValue = "") String seccion) {
+        return cruceHorarioService.recomendarOpcionesRecuperacion(docenteCodigo, curso, codCurso, seccion);
     }
 
     @Operation(summary = "GET /api/horarios", description = "Lista todos los horarios regulares registrados en horarios_presenciales")

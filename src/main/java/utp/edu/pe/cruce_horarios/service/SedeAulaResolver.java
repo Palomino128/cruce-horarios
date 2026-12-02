@@ -22,9 +22,9 @@ public class SedeAulaResolver {
     public static final String SEDE_PARRA_2 = "Parra 2";
     public static final String SEDE_VIRTUAL = "Virtual";
 
-    private static final Pattern PATTERN_TACNA_ARICA = Pattern.compile("^[AB](S1\\d{2}|[1-9]\\d{2})$");
-    private static final Pattern PATTERN_PARRA_1 = Pattern.compile("^[C-G](S[12]\\d{2}|[1-9]\\d{2})$");
-    private static final Pattern PATTERN_PARRA_2 = Pattern.compile("^[HI](S[12]\\d{2}|[1-9]\\d{2})$");
+    private static final Pattern PATTERN_TACNA_ARICA = Pattern.compile("^[AB](S0?1\\d{2}|0?[1-9]\\d{2})$");
+    private static final Pattern PATTERN_PARRA_1 = Pattern.compile("^[C-G](S0?[12]\\d{2}|0?[1-9]\\d{2})$");
+    private static final Pattern PATTERN_PARRA_2 = Pattern.compile("^[HI](S0?[12]\\d{2}|0?[1-9]\\d{2})$");
     private static final Pattern PATTERN_TACNA_SOTANO_EXCEDIDO = Pattern.compile("^[AB]S[2-9]\\d{2}$");
     private static final Pattern PATTERN_PARRA1_SOTANO_EXCEDIDO = Pattern.compile("^[C-G]S[3-9]\\d{2}$");
     private static final Pattern PATTERN_PARRA2_SOTANO_EXCEDIDO = Pattern.compile("^[HI]S[3-9]\\d{2}$");

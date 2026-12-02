@@ -7,6 +7,7 @@ import { forkJoin, of, Subscription } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { AuthService } from '../../services/auth.service';
 import { HorarioService } from '../../services/horario.service';
+import { NotificacionService } from '../../services/notificacion.service';
 import { DocenteService } from '../../services/docente.service';
 import { PdfExportService } from '../../services/pdf-export.service';
 import { Docente, Horario, Reprogramacion, clasificarTipoSalon, etiquetaModalidad } from '../../models';
@@ -72,6 +73,7 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
   constructor(
     private authService: AuthService,
     private horarioService: HorarioService,
+    private notificacionService: NotificacionService,
     private docenteService: DocenteService,
     private pdfExportService: PdfExportService,
     private router: Router,
@@ -186,7 +188,8 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
         this.reprogramaciones = this.reprogramaciones.map(item =>
           item.id === actualizada.id ? actualizada : item
         );
-        this.mensajeAccion = `Solicitud ${this.numeroSolicitud} confirmada oficialmente y sincronizada.`;
+        this.mensajeAccion = `Solicitud ${this.numeroSolicitud} confirmada oficialmente. Se notificó al docente y a los estudiantes.`;
+        this.notificacionService.refrescarAhora();
         this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => {
@@ -203,7 +206,12 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
     if (!this.reprogramacion?.id || this.estaRechazada || this.procesando) {
       return;
     }
-    const obs = this.observacionInput.trim() || 'Reprogramación observada por Coordinación de Ingeniería.';
+    const obs = this.observacionInput.trim();
+    if (!obs) {
+      this.errorAccion = 'Debe indicar el motivo por el cual se rechaza la reprogramación.';
+      this.cdr.markForCheck();
+      return;
+    }
     this.procesando = true;
     this.mensajeAccion = '';
     this.errorAccion = '';
@@ -214,7 +222,8 @@ export class ConfirmacionComponent implements OnInit, OnDestroy {
         this.reprogramaciones = this.reprogramaciones.map(item =>
           item.id === actualizada.id ? actualizada : item
         );
-        this.mensajeAccion = `Solicitud ${this.numeroSolicitud} marcada como RECHAZADA.`;
+        this.mensajeAccion = `Solicitud ${this.numeroSolicitud} rechazada. Se notificó al docente con el motivo indicado.`;
+        this.notificacionService.refrescarAhora();
         this.cdr.markForCheck();
       },
       error: (err: HttpErrorResponse) => {

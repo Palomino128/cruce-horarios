@@ -1,11 +1,14 @@
 <section class="auth-shell">
   <article class="login-card card">
     <header class="login-head">
-      <div>
+      <div class="login-brand-row">
+        <span class="utp-mini-mark" aria-hidden="true">
+          <span class="m-red">U</span><span class="m-black">T</span><span class="m-red">P</span>
+        </span>
         <span class="eyebrow">UNIVERSIDAD TECNOLÓGICA DEL PERÚ · ACCESO INSTITUCIONAL</span>
-        <h2>Iniciar Sesión</h2>
-        <p class="login-sub">Ingrese su código institucional (Estudiante, Docente o Coordinador) y contraseña.</p>
       </div>
+      <h2>Iniciar Sesión</h2>
+      <p class="login-sub">Ingrese su código institucional (Estudiante, Docente o Coordinador) y contraseña.</p>
     </header>
 
     <form class="login-form" (ngSubmit)="iniciarSesion()">
@@ -52,7 +55,12 @@
       <div class="login-actions">
         <button type="button" class="btn btn-secondary" (click)="limpiarFormulario()">Limpiar</button>
         <button type="submit" class="btn btn-primary" [disabled]="!formularioValido">
-          {{ cargando ? 'Ingresando…' : 'Iniciar Sesión' }}
+          @if (cargando) {
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span>Ingresando…</span>
+          } @else {
+            <span>Iniciar Sesión</span>
+          }
         </button>
       </div>
     </form>

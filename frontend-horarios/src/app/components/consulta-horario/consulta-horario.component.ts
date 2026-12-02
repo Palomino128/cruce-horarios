@@ -29,6 +29,13 @@ import {
   obtenerInfoAula,
   ubicacionCortaSinSede
 } from '../../utils/sedes-utp.util';
+import { FeriadoPeru, listarFeriadosDelAnio, obtenerFeriado } from '../../utils/feriados-peru.util';
+
+interface ClaseAfectadaPorFeriado {
+  feriado: FeriadoPeru;
+  diaNombre: string;
+  horario: Horario;
+}
 
 export type TipoConsulta = 'docente' | 'estudiante';
 type ModoVisualizacion = 'tabla' | 'calendario';
@@ -329,11 +336,26 @@ export class ConsultaHorarioComponent implements OnInit {
     return resultado;
   }
 
+  filtroEntornoSalones: 'TODOS' | 'PRESENCIAL' | 'VIRTUAL' = 'TODOS';
+
   get salonesAgrupadosFiltrados(): GrupoSalonesSede[] {
-    if (this.filtroSedeSalones === 'TODAS') {
+    if (this.filtroEntornoSalones === 'TODOS') {
       return this.salonesAgrupadosPorSede;
     }
-    return this.salonesAgrupadosPorSede.filter(g => g.clave === this.filtroSedeSalones);
+    if (this.filtroEntornoSalones === 'VIRTUAL') {
+      return this.salonesAgrupadosPorSede.filter(g => g.clave === 'VIRTUAL');
+    }
+    return this.salonesAgrupadosPorSede.filter(g => g.clave !== 'VIRTUAL');
+  }
+
+  contarSalonesPorEntorno(entorno: 'TODOS' | 'PRESENCIAL' | 'VIRTUAL'): number {
+    if (entorno === 'TODOS') return this.salonesAsignados.length;
+    if (entorno === 'VIRTUAL') {
+      return this.salonesAgrupadosPorSede.find(g => g.clave === 'VIRTUAL')?.salones.length ?? 0;
+    }
+    return this.salonesAgrupadosPorSede
+      .filter(g => g.clave !== 'VIRTUAL')
+      .reduce((acc, g) => acc + g.salones.length, 0);
   }
 
   contarSalonesPorSede(clave: ClaveSede): number {
@@ -508,9 +530,150 @@ export class ConsultaHorarioComponent implements OnInit {
     return match?.codCurso?.trim() ?? '';
   }
 
+  readonly fechaMinimaHoyCalendario = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  fechaBaseCalendario = this.fechaMinimaHoyCalendario;
+
+  fechaDeDiaCalendario(diaClave: string): string {
+    const [y, m, d] = this.fechaBaseCalendario.split('-').map(Number);
+    const base = new Date(y, m - 1, d);
+    const jsDow = base.getDay();
+    const diffToMonday = jsDow === 0 ? -6 : 1 - jsDow;
+    const lunes = new Date(base);
+    lunes.setDate(base.getDate() + diffToMonday);
+    const offsets: Record<string, number> = {
+      MONDAY: 0, TUESDAY: 1, WEDNESDAY: 2, THURSDAY: 3, FRIDAY: 4, SATURDAY: 5, SUNDAY: 6
+    };
+    const target = new Date(lunes);
+    target.setDate(lunes.getDate() + (offsets[diaClave] ?? 0));
+    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+  }
+
+  fechaCortaCalendario(diaClave: string): string {
+    const [, m, d] = this.fechaDeDiaCalendario(diaClave).split('-');
+    return `${d}/${m}`;
+  }
+
+  feriadoCalendario(diaClave: string): FeriadoPeru | null {
+    return obtenerFeriado(this.fechaDeDiaCalendario(diaClave));
+  }
+
+  readonly fechaMaximaCicloCalendario = '2026-12-13'; // Fin de Semana 18
+  mostrarDetalleRecup = false;
+  filtroDrawerRecup: 'TODAS' | 'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO' = 'TODAS';
+
+  get reprogramacionesActivasLista(): Reprogramacion[] {
+    return this.reprogramaciones
+      .filter(r => r.estado !== 'RECHAZADO')
+      .sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
+  }
+
+  get reprogramacionesDrawerFiltradas(): Reprogramacion[] {
+    const todas = [...this.reprogramaciones].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''));
+    if (this.filtroDrawerRecup === 'PENDIENTE') {
+      return todas.filter(r => r.estado !== 'CONFIRMADO' && r.estado !== 'RECHAZADO');
+    }
+    if (this.filtroDrawerRecup === 'ACEPTADO') {
+      return todas.filter(r => r.estado === 'CONFIRMADO');
+    }
+    if (this.filtroDrawerRecup === 'RECHAZADO') {
+      return todas.filter(r => r.estado === 'RECHAZADO');
+    }
+    return todas;
+  }
+
+  get conteoRecupPendientes(): number {
+    return this.reprogramaciones.filter(r => r.estado !== 'CONFIRMADO' && r.estado !== 'RECHAZADO').length;
+  }
+
+  get conteoRecupAceptadas(): number {
+    return this.reprogramaciones.filter(r => r.estado === 'CONFIRMADO').length;
+  }
+
+  get conteoRecupRechazadas(): number {
+    return this.reprogramaciones.filter(r => r.estado === 'RECHAZADO').length;
+  }
+
+  horasDeReprogramacion(r: Reprogramacion): number {
+    const ini = this.aMinutos(r.horaInicio);
+    const fin = this.aMinutos(r.horaFin);
+    if (fin <= ini) return 0;
+    return Math.round(((fin - ini) / 45) * 10) / 10;
+  }
+
+  get semanaActualCalendario(): number {
+    return this.calcularSemanaDeFecha(this.fechaDeDiaCalendario('MONDAY'));
+  }
+
+  get puedeAvanzarSemanaCalendario(): boolean {
+    return this.fechaDeDiaCalendario('SUNDAY') < this.fechaMaximaCicloCalendario;
+  }
+
+  get rangoSemanaCalendario(): string {
+    return `Sem. ${this.semanaActualCalendario} (${this.fechaCortaCalendario('MONDAY')} – ${this.fechaCortaCalendario('SUNDAY')})`;
+  }
+
+  get puedeRetrocederSemanaCalendario(): boolean {
+    return this.fechaDeDiaCalendario('MONDAY') > this.fechaMinimaHoyCalendario;
+  }
+
+  cambiarSemanaCalendario(deltaSemanas: number): void {
+    const [y, m, d] = this.fechaBaseCalendario.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + deltaSemanas * 7);
+    let nueva = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    if (nueva < this.fechaMinimaHoyCalendario) nueva = this.fechaMinimaHoyCalendario;
+    if (nueva > this.fechaMaximaCicloCalendario) nueva = this.fechaMaximaCicloCalendario;
+    this.fechaBaseCalendario = nueva;
+    this.cdr.markForCheck();
+  }
+
+  get clasesAfectadasPorFeriados(): ClaseAfectadaPorFeriado[] {
+    if (!this.horarios.length) {
+      return [];
+    }
+    const hoy = this.fechaMinimaHoyCalendario;
+    const anio = Number(hoy.slice(0, 4)) || new Date().getFullYear();
+    const limiteDt = new Date();
+    limiteDt.setDate(limiteDt.getDate() + 45);
+    const limiteIso = `${limiteDt.getFullYear()}-${String(limiteDt.getMonth() + 1).padStart(2, '0')}-${String(limiteDt.getDate()).padStart(2, '0')}`;
+
+    const feriadosProximos = [...listarFeriadosDelAnio(anio), ...listarFeriadosDelAnio(anio + 1)]
+      .filter(f => f.fechaIso >= hoy && f.fechaIso <= limiteIso);
+
+    const resultado: ClaseAfectadaPorFeriado[] = [];
+    for (const fer of feriadosProximos) {
+      const diaFer = this.diaDeFecha(fer.fechaIso);
+      if (!diaFer) continue;
+      for (const h of this.horarios) {
+        if (h.dia === diaFer) {
+          resultado.push({
+            feriado: fer,
+            diaNombre: this.diaEs(diaFer),
+            horario: h
+          });
+        }
+      }
+    }
+    return resultado;
+  }
+
+  proximoFeriadoDeSesion(h: Horario): FeriadoPeru | null {
+    const match = this.clasesAfectadasPorFeriados.find(c => c.horario === h);
+    return match ? match.feriado : null;
+  }
+
+  irAHoyCalendario(): void {
+    this.fechaBaseCalendario = this.fechaMinimaHoyCalendario;
+    this.cdr.markForCheck();
+  }
+
   eventosEnCelda(diaClave: string, bloque: BloqueAcademico): EventoCalendario[] {
     const iniB = this.aMinutos(bloque.inicio);
     const finB = this.aMinutos(bloque.fin);
+    const fechaCelda = this.fechaDeDiaCalendario(diaClave);
     const eventos: EventoCalendario[] = [];
 
     for (const h of this.horarios) {
@@ -529,8 +692,7 @@ export class ConsultaHorarioComponent implements OnInit {
 
     for (const r of this.reprogramaciones) {
       if (r.estado === 'RECHAZADO') continue;
-      const diaR = this.diaDeFecha(r.fecha);
-      if (diaR === diaClave && this.solapan(r.horaInicio, r.horaFin, iniB, finB)) {
+      if (r.fecha === fechaCelda && this.solapan(r.horaInicio, r.horaFin, iniB, finB)) {
         eventos.push({
           tipo: 'recuperacion',
           codCurso: this.codigoCursoDe(r.curso, r.codCurso),
@@ -551,7 +713,7 @@ export class ConsultaHorarioComponent implements OnInit {
     if (!fecha) return 1;
     const [y, m, d] = fecha.split('-').map(Number);
     if (!y || !m || !d) return 1;
-    const inicio = new Date(2026, 7, 24); // 24 Ago 2026 (Semana 1)
+    const inicio = new Date(2026, 7, 10); // 10 Ago 2026 (Semana 1 -> 02/12/2026 = Semana 17, fin Semana 18 = 13/12/2026)
     const target = new Date(y, m - 1, d);
     const diffDias = Math.floor((target.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
     const sem = Math.floor(diffDias / 7) + 1;

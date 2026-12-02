@@ -8,6 +8,7 @@ import { catchError } from 'rxjs/operators';
 import { DocenteService } from '../../services/docente.service';
 import { EstudianteService } from '../../services/estudiante.service';
 import { HorarioService, RolUsuario } from '../../services/horario.service';
+import { NotificacionService } from '../../services/notificacion.service';
 import { Docente } from '../../models/docente.model';
 import { Estudiante } from '../../models/estudiante.model';
 import { Horario } from '../../models/horario.model';
@@ -92,6 +93,7 @@ export class GestionUsuariosComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private router: Router,
     private location: Location,
+    private notificacionService: NotificacionService,
     private cdr: ChangeDetectorRef
   ) {
     this.docenteForm = this.fb.group({
@@ -425,7 +427,8 @@ export class GestionUsuariosComponent implements OnInit, OnDestroy {
     this.horarioService.confirmarReprogramacion(r.id, obs).subscribe({
       next: act => {
         this.reprogramaciones = this.reprogramaciones.map(item => (item.id === act.id ? act : item));
-        this.msgCoordinador = `Solicitud #${act.id} (${act.curso}) confirmada por el Coordinador Académico.`;
+        this.msgCoordinador = `Solicitud #${act.id} (${act.curso}) confirmada. Se notificó al docente y a los estudiantes matriculados.`;
+        this.notificacionService.refrescarAhora();
         this.cdr.markForCheck();
       },
       error: () => {
@@ -437,15 +440,23 @@ export class GestionUsuariosComponent implements OnInit, OnDestroy {
 
   rechazarSolicitud(r: Reprogramacion): void {
     if (!r.id) return;
-    const obs = (this.observacionesPorId[r.id] ?? '').trim() || 'Observada por Coordinación Académica.';
+    const obs = (this.observacionesPorId[r.id] ?? '').trim();
+    if (!obs) {
+      this.msgCoordinador = `Debe escribir el motivo del rechazo en la casilla de observación de la solicitud #${r.id} antes de rechazarla.`;
+      this.cdr.markForCheck();
+      return;
+    }
     this.horarioService.rechazarReprogramacion(r.id, obs).subscribe({
       next: act => {
         this.reprogramaciones = this.reprogramaciones.map(item => (item.id === act.id ? act : item));
-        this.msgCoordinador = `Solicitud #${act.id} (${act.curso}) rechazada con observación.`;
+        this.msgCoordinador = `Solicitud #${act.id} (${act.curso}) rechazada. Se notificó al docente con el motivo: "${obs}".`;
+        this.notificacionService.refrescarAhora();
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.msgCoordinador = 'No se pudo rechazar la solicitud en el servidor.';
+      error: (err: HttpErrorResponse) => {
+        this.msgCoordinador = typeof err.error === 'string' && err.error
+          ? err.error
+          : 'No se pudo rechazar la solicitud en el servidor.';
         this.cdr.markForCheck();
       }
     });

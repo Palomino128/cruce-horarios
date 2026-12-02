@@ -6,6 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { forkJoin, of, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { DisponibilidadPresencial, HorarioService, OpcionRecuperacion } from '../../services/horario.service';
+import { NotificacionService } from '../../services/notificacion.service';
 import { DocenteService } from '../../services/docente.service';
 import { HorarioPresencialService } from '../../services/horario-presencial.service';
 import { CoordinadorService } from '../../services/coordinador.service';
@@ -36,6 +37,7 @@ import {
   perteneceASede,
   validarAulaUtp
 } from '../../utils/sedes-utp.util';
+import { FeriadoPeru, obtenerFeriado, obtenerProximoFeriado } from '../../utils/feriados-peru.util';
 
 type EstadoEnvio = 'idle' | 'enviando' | 'ok' | 'conflicto' | 'error';
 type FiltroRecomendacion = 'TODAS' | 'RECOMENDADAS' | 'BAJAS';
@@ -196,6 +198,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   modalSesionClave = '';
   modalSesionSeleccionada: Horario | null = null;
   modalSalonSeleccionado = '';
+  modalSalonesDeTabla: string[] | null = null;
   modalSalonesBackend: string[] | null = null;
   modalCargandoSalones = false;
   modalAsistencia: DisponibilidadPresencial | null = null;
@@ -208,6 +211,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
 
   constructor(
     private horarioService: HorarioService,
+    private notificacionService: NotificacionService,
     private docenteService: DocenteService,
     private horarioPresencialService: HorarioPresencialService,
     private coordinadorService: CoordinadorService,
@@ -305,21 +309,27 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
       }
       this.docentesMap = mapa;
 
-      const aulas = new Set<string>(SALONES_PRINCIPALES_UTP);
-      for (const h of horarios) {
-        if (h.aula?.trim()) {
-          aulas.add(h.aula.trim().toUpperCase());
-        }
-      }
+      const aulas = new Set<string>();
       const aforoMap: Record<string, number> = {};
       const excelSet = new Set<string>();
       for (const a of aulasExcel) {
         if (a.clase?.trim()) {
           const cod = a.clase.trim().toUpperCase();
+          if (cod === 'A0000' || cod.endsWith('0000')) continue;
           aulas.add(cod);
           excelSet.add(cod);
           if (a.aforo != null) {
             aforoMap[cod] = a.aforo;
+          }
+        }
+      }
+      if (!aulas.size) {
+        for (const h of horarios) {
+          if (h.aula?.trim()) {
+            const cod = h.aula.trim().toUpperCase();
+            if (cod !== 'A0000' && !cod.endsWith('0000')) {
+              aulas.add(cod);
+            }
           }
         }
       }
@@ -476,7 +486,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     if (!fecha) return 14;
     const [y, m, d] = fecha.split('-').map(Number);
     if (!y || !m || !d) return 14;
-    const inicio = new Date(2026, 7, 24); // Lunes 24 Ago 2026 (Semana 1)
+    const inicio = new Date(2026, 7, 10); // Lunes 10 Ago 2026 (Semana 1 -> 02/12/2026 = Semana 17, fin Semana 18 = 13/12/2026)
     const target = new Date(y, m - 1, d);
     const diffDias = Math.floor((target.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
     const sem = Math.floor(diffDias / 7) + 1;
@@ -488,7 +498,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     const offsetDias: Record<string, number> = {
       MONDAY: 0, TUESDAY: 1, WEDNESDAY: 2, THURSDAY: 3, FRIDAY: 4, SATURDAY: 5, SUNDAY: 6
     };
-    const inicio = new Date(2026, 7, 24);
+    const inicio = new Date(2026, 7, 10);
     const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + (semClamped - 1) * 7 + (offsetDias[diaClave] ?? 0));
     const yyyy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -813,14 +823,14 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
         })
     );
 
-    // 2. Recomendaciones reactivas de fecha/hora al cambiar docente o curso
+    // 2. Recomendaciones reactivas de fecha/hora al cambiar docente, curso, código o sección
     this.subs.add(
       this.recomendacionesTrigger$
         .pipe(
           debounceTime(260),
           distinctUntilChanged(),
           switchMap(clave => {
-            const [doc, cur] = clave.split('|');
+            const [doc, cur, codCurso, seccion] = clave.split('|');
             if (!doc || !cur) {
               this.cargandoRecomendaciones = false;
               return of([] as OpcionRecuperacion[]);
@@ -828,7 +838,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
             this.cargandoRecomendaciones = true;
             this.cdr.markForCheck();
             return this.horarioService
-              .recomendarOpcionesRecuperacion(doc, cur)
+              .recomendarOpcionesRecuperacion(doc, cur, codCurso || undefined, seccion || undefined)
               .pipe(catchError(() => of([] as OpcionRecuperacion[])));
           })
         )
@@ -875,11 +885,13 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   cargarRecomendaciones(): void {
     const doc = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
     const cur = (this.modelo.curso ?? '').trim();
+    const cod = (this.modelo.codCurso ?? this.sesionSeleccionada?.codCurso ?? '').trim();
+    const sec = (this.modelo.seccion ?? this.sesionSeleccionada?.seccion ?? '').trim();
     if (!doc || !cur) {
       this.opcionesRecuperacion = [];
       return;
     }
-    this.recomendacionesTrigger$.next(`${doc}|${cur}`);
+    this.recomendacionesTrigger$.next(`${doc}|${cur}|${cod}|${sec}`);
   }
 
   seleccionarOpcionRecomendada(op: OpcionRecuperacion): void {
@@ -942,6 +954,11 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
       return null;
     }
     const ordenadas = [...this.opcionesRecuperacion].sort((a, b) => {
+      const aFeriado = obtenerFeriado(a.fecha) !== null;
+      const bFeriado = obtenerFeriado(b.fecha) !== null;
+      if (aFeriado !== bFeriado) {
+        return aFeriado ? 1 : -1;
+      }
       if (a.recomendada !== b.recomendada) {
         return a.recomendada ? -1 : 1;
       }
@@ -950,8 +967,95 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     return ordenadas[0] ?? null;
   }
 
+  feriadoDeDiaEnTabla(diaClave: string): FeriadoPeru | null {
+    return obtenerFeriado(this.fechaDeDiaEnTabla(diaClave));
+  }
+
+  get feriadosEnSemanaTabla(): Array<{ dia: string; fechaCorta: string; feriado: FeriadoPeru }> {
+    const lista: Array<{ dia: string; fechaCorta: string; feriado: FeriadoPeru }> = [];
+    for (const d of this.diasSemana) {
+      const fer = this.feriadoDeDiaEnTabla(d.clave);
+      if (fer) {
+        lista.push({ dia: d.nombre, fechaCorta: this.fechaCortaDeDiaEnTabla(d.clave), feriado: fer });
+      }
+    }
+    return lista;
+  }
+
+  get proximoFeriadoDesdeHoy(): FeriadoPeru | null {
+    return obtenerProximoFeriado(this.fechaMinimaHoy);
+  }
+
+  get feriadoModal(): FeriadoPeru | null {
+    return obtenerFeriado(this.modalFecha);
+  }
+
+  irASemanaDeFecha(fechaIso: string): void {
+    if (!fechaIso) return;
+    this.fechaCalendarioTabla = fechaIso < this.fechaMinimaHoy ? this.fechaMinimaHoy : fechaIso;
+    this.modelo.fecha = this.fechaCalendarioTabla;
+    this.guardarBorrador();
+  }
+
+  readonly fechaMaximaCiclo = '2026-12-13'; // Fin de Semana 18 del ciclo 2026-II
+  modalDetalleRecupAbierto = false;
+  filtroDrawerRecup: 'TODAS' | 'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO' = 'TODAS';
+
+  get reprogramacionesDocenteTodas(): Reprogramacion[] {
+    const doc = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
+    if (!doc) return [];
+    return this.reprogramacionesCatalogo
+      .filter(r => (r.docenteCodigo ?? '').trim().toUpperCase() === doc)
+      .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''));
+  }
+
+  get reprogramacionesActivasDocente(): Reprogramacion[] {
+    return this.reprogramacionesDocenteTodas.filter(r => r.estado !== 'RECHAZADO');
+  }
+
+  get reprogramacionesDrawerDocente(): Reprogramacion[] {
+    const todas = this.reprogramacionesDocenteTodas;
+    if (this.filtroDrawerRecup === 'PENDIENTE') {
+      return todas.filter(r => r.estado !== 'CONFIRMADO' && r.estado !== 'RECHAZADO');
+    }
+    if (this.filtroDrawerRecup === 'ACEPTADO') {
+      return todas.filter(r => r.estado === 'CONFIRMADO');
+    }
+    if (this.filtroDrawerRecup === 'RECHAZADO') {
+      return todas.filter(r => r.estado === 'RECHAZADO');
+    }
+    return todas;
+  }
+
+  get conteoRecupPendientes(): number {
+    return this.reprogramacionesDocenteTodas.filter(r => r.estado !== 'CONFIRMADO' && r.estado !== 'RECHAZADO').length;
+  }
+
+  get conteoRecupAceptadas(): number {
+    return this.reprogramacionesDocenteTodas.filter(r => r.estado === 'CONFIRMADO').length;
+  }
+
+  get conteoRecupRechazadas(): number {
+    return this.reprogramacionesDocenteTodas.filter(r => r.estado === 'RECHAZADO').length;
+  }
+
+  horasDeReprogramacion(r: Reprogramacion): number {
+    const ini = this.aMinutos(r.horaInicio);
+    const fin = this.aMinutos(r.horaFin);
+    if (fin <= ini) return 0;
+    return Math.round(((fin - ini) / 45) * 10) / 10;
+  }
+
+  get semanaActualTabla(): number {
+    return this.calcularSemanaAcademicaDeFecha(this.fechaDeDiaEnTabla('MONDAY'));
+  }
+
+  get puedeAvanzarSemanaTabla(): boolean {
+    return this.fechaDeDiaEnTabla('SUNDAY') < this.fechaMaximaCiclo;
+  }
+
   get rangoSemanaTabla(): string {
-    return `${this.fechaCortaDeDiaEnTabla('MONDAY')} – ${this.fechaCortaDeDiaEnTabla('SUNDAY')}`;
+    return `Sem. ${this.semanaActualTabla} (${this.fechaCortaDeDiaEnTabla('MONDAY')} – ${this.fechaCortaDeDiaEnTabla('SUNDAY')})`;
   }
 
   get puedeRetrocederSemanaTabla(): boolean {
@@ -969,8 +1073,10 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     const yy = dt.getFullYear();
     const mm = String(dt.getMonth() + 1).padStart(2, '0');
     const dd = String(dt.getDate()).padStart(2, '0');
-    const nueva = `${yy}-${mm}-${dd}`;
-    this.fechaCalendarioTabla = nueva < this.fechaMinimaHoy ? this.fechaMinimaHoy : nueva;
+    let nueva = `${yy}-${mm}-${dd}`;
+    if (nueva < this.fechaMinimaHoy) nueva = this.fechaMinimaHoy;
+    if (nueva > this.fechaMaximaCiclo) nueva = this.fechaMaximaCiclo;
+    this.fechaCalendarioTabla = nueva;
     this.modelo.fecha = this.fechaCalendarioTabla;
     this.guardarBorrador();
   }
@@ -1105,9 +1211,16 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
 
   salonesPrincipalesDisponibles(dia: string, franja: FranjaHoraria): string[] {
     const ocupados = new Set(this.obtenerOcupaciones(dia, franja.inicio, franja.fin).map(o => o.aula));
-    return SALONES_PRINCIPALES_UTP
-      .filter(s => perteneceASede(s, this.sedeFiltro))
-      .filter(s => !ocupados.has(s));
+    const fuente = this.salonesCatalogo.length ? this.salonesCatalogo : SALONES_PRINCIPALES_UTP;
+    const tipoReq = this.tipoSalonRequerido;
+    const minInscritos = this.inscritosRequeridos;
+    return fuente
+      .filter(s => s !== 'A0000' && !s.endsWith('0000'))
+      .filter(s => this.esSesionVirtual ? esAulaVirtual(s) : !esAulaVirtual(s))
+      .filter(s => this.esSesionVirtual || perteneceASede(s, this.sedeFiltro))
+      .filter(s => !ocupados.has(s))
+      .filter(s => this.esSesionVirtual || !this.sesionSeleccionada || this.esSalonCompatible(s, tipoReq, minInscritos))
+      .slice(0, 15);
   }
 
   ocupacionesEnCelda(dia: string, franja: FranjaHoraria): OcupacionSalon[] {
@@ -1182,25 +1295,37 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
         .map(o => o.aula)
     );
 
+    // Mantener coincidencia exacta 1 a 1 con los salones visibles en la celda de la tabla
+    if (this.modalSalonesDeTabla && this.modalSalonesDeTabla.length > 0) {
+      return this.modalSalonesDeTabla
+        .filter(s => s !== 'A0000' && !s.endsWith('0000'))
+        .filter(s => !ocupadosLocal.has(s));
+    }
+
     if (this.modalSalonesBackend !== null) {
       const filtradosSede = this.modalSalonesBackend
+        .filter(s => s !== 'A0000' && !s.endsWith('0000'))
         .filter(s => !ocupadosLocal.has(s))
         .filter(s => perteneceASede(s, this.sedeFiltro));
       if (filtradosSede.length > 0 || this.sedeFiltro === 'TODAS') {
-        return filtradosSede.slice(0, 18);
+        return filtradosSede.slice(0, 15);
       }
-      return this.modalSalonesBackend.filter(s => !ocupadosLocal.has(s)).slice(0, 18);
+      return this.modalSalonesBackend
+        .filter(s => s !== 'A0000' && !s.endsWith('0000'))
+        .filter(s => !ocupadosLocal.has(s))
+        .slice(0, 15);
     }
 
     const tipoReq = this.modalTipoSalon;
     const minInscritos = this.modalInscritos;
 
     return this.salonesCatalogo
+      .filter(s => s !== 'A0000' && !s.endsWith('0000'))
       .filter(s => !esAulaVirtual(s))
       .filter(s => perteneceASede(s, this.sedeFiltro))
       .filter(s => !ocupadosLocal.has(s))
       .filter(s => !this.modalSesionSeleccionada || this.esSalonCompatible(s, tipoReq, minInscritos))
-      .slice(0, 18);
+      .slice(0, 15);
   }
 
   get modalPuedeConfirmar(): boolean {
@@ -1231,6 +1356,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     this.modalMensaje = '';
     this.modalConfirmada = null;
     this.modalCodigoSolicitud = '';
+    this.modalSalonesDeTabla = this.salonesPrincipalesDisponibles(dia, franja);
     this.modalSalonesBackend = null;
     this.modalAsistencia = null;
     this.modalSalonSeleccionado = salonInicial ? salonInicial.trim().toUpperCase() : '';
@@ -1259,6 +1385,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   }
 
   onModalSemanaChange(): void {
+    this.modalSalonesDeTabla = null;
     this.modalFecha = this.fechaDeSemanaYDia(this.modalSemanaAcademica, this.modalDiaClave);
     this.modalEstado = 'idle';
     this.modalMensaje = '';
@@ -1267,6 +1394,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   }
 
   onModalFechaChange(): void {
+    this.modalSalonesDeTabla = null;
     const nuevoDia = this.diaDeFecha(this.modalFecha);
     if (nuevoDia) {
       this.modalDiaClave = nuevoDia;
@@ -1305,6 +1433,7 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
   }
 
   onModalSesionChange(clave: string): void {
+    this.modalSalonesDeTabla = null;
     const encontrada = this.modalHorariosDocente.find(h => this.claveSesion(h) === clave) ?? null;
     this.seleccionarSesionModal(encontrada, this.modalSalonSeleccionado);
   }
@@ -1419,10 +1548,11 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     this.horarioService.reprogramar(payload).subscribe({
       next: texto => {
         this.modalEstado = 'ok';
-        this.modalMensaje = texto || 'Recuperación confirmada sin cruces.';
+        this.modalMensaje = (texto || 'Recuperación registrada sin cruces.') + ' Se envió notificación al Coordinador Académico.';
         this.modalConfirmada = payload;
         this.modalCodigoSolicitud = `#REP-2026-${String(Math.floor(1000 + Math.random() * 8999))}`;
         this.horarioService.setUltimaReprogramacion(payload);
+        this.notificacionService.refrescarAhora();
         // Actualización reactiva inmediata de la tabla semanal de fondo y carga del docente
         this.reprogramacionesCatalogo = [...this.reprogramacionesCatalogo, payload];
         this.recargarReprogramaciones();
@@ -1687,8 +1817,10 @@ export class RegistroReprogramacionComponent implements OnInit, OnDestroy {
     this.disponibilidadTrigger$.next();
     const doc = (this.modelo.docenteCodigo ?? '').trim().toUpperCase();
     const cur = (this.modelo.curso ?? '').trim();
+    const cod = (this.modelo.codCurso ?? this.sesionSeleccionada?.codCurso ?? '').trim();
+    const sec = (this.modelo.seccion ?? this.sesionSeleccionada?.seccion ?? '').trim();
     if (doc && cur) {
-      this.recomendacionesTrigger$.next(`${doc}|${cur}`);
+      this.recomendacionesTrigger$.next(`${doc}|${cur}|${cod}|${sec}`);
     }
   }
 

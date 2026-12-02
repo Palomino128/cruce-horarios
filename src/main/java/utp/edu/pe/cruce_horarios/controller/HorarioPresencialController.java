@@ -126,8 +126,9 @@ public class HorarioPresencialController {
     public List<AulaAforoDto> listarAulas() {
         return horarioPresencialRepository.listarAulasConAforo().stream()
                 .map(row -> new AulaAforoDto(
-                        row[0] == null ? "" : String.valueOf(row[0]),
+                        row[0] == null ? "" : String.valueOf(row[0]).trim().toUpperCase(),
                         row[1] == null ? null : ((Number) row[1]).intValue()))
+                .filter(a -> !a.clase().isBlank() && !"A0000".equals(a.clase()) && !a.clase().endsWith("0000"))
                 .toList();
     }
 

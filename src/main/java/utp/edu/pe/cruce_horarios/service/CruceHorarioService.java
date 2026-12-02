@@ -119,6 +119,9 @@ public class CruceHorarioService {
 
     public record ResultadoRegistroReprogramacion(boolean ok, String mensaje, Reprogramacion reprogramacion) {}
 
+    @Autowired(required = false)
+    private NotificacionService notificacionService;
+
     private SedeAulaResolver resolver() {
         if (sedeAulaResolver == null) {
             sedeAulaResolver = new SedeAulaResolver(horarioPresencialRepository);
@@ -168,6 +171,11 @@ public class CruceHorarioService {
 
     public List<OpcionRecuperacion> recomendarOpcionesRecuperacion(String docenteCodigo, String curso) {
         return disponibilidad().recomendarOpcionesRecuperacion(docenteCodigo, curso);
+    }
+
+    public List<OpcionRecuperacion> recomendarOpcionesRecuperacion(
+            String docenteCodigo, String curso, String codCurso, String seccion) {
+        return disponibilidad().recomendarOpcionesRecuperacion(docenteCodigo, curso, codCurso, seccion);
     }
 
     // --- Delegación a CargaDocenteService ---
@@ -380,6 +388,9 @@ public class CruceHorarioService {
             guardada.setCodigoSolicitud(String.format("#REP-2026-%04d", guardada.getId()));
             guardada = reprogramacionRepository.save(guardada);
         }
+        if (notificacionService != null) {
+            notificacionService.notificarSolicitudACoordinadores(guardada);
+        }
 
         ResumenCargaDocente resumenCarga = calcularResumenCargaDocente(guardada.getDocenteCodigo());
         String avisoContrato = resumenCarga.excedeLimite() ? " [AVISO: " + resumenCarga.alertaContrato() + "]" : "";
@@ -405,19 +416,28 @@ public class CruceHorarioService {
         if (observacion != null && !observacion.isBlank()) {
             reprog.setObservacionCoordinador(observacion.trim());
         }
-        return reprogramacionRepository.save(reprog);
+        Reprogramacion guardada = reprogramacionRepository.save(reprog);
+        if (notificacionService != null) {
+            notificacionService.notificarAprobacionADocenteYEstudiantes(guardada);
+        }
+        return guardada;
     }
 
     @Transactional
     public Reprogramacion rechazarReprogramacion(Long id, String observacion) {
+        if (observacion == null || observacion.isBlank()) {
+            throw new ReglaNegocioException("Debe indicar el motivo por el cual se rechaza la reprogramación.");
+        }
         Reprogramacion reprog = reprogramacionRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No se encontró la reprogramación con ID " + id + "."));
         reprog.setEstado("RECHAZADO");
-        String obs = observacion != null && !observacion.isBlank()
-                ? observacion.trim()
-                : "Observada por Coordinación Académica";
+        String obs = observacion.trim();
         reprog.setObservacionCoordinador(obs);
-        return reprogramacionRepository.save(reprog);
+        Reprogramacion guardada = reprogramacionRepository.save(reprog);
+        if (notificacionService != null) {
+            notificacionService.notificarRechazoADocente(guardada, obs);
+        }
+        return guardada;
     }
 
     @Transactional
@@ -437,6 +457,8 @@ public class CruceHorarioService {
         return horarioPresencialRepository.save(horario);
     }
 
+    private static final int MAX_CURSOS_POR_ESTUDIANTE = 10;
+
     @Transactional
     public Matricula registrarMatricula(String estudianteCodigo, String curso) {
         if (estudianteCodigo == null || estudianteCodigo.isBlank() || curso == null || curso.isBlank()) {
@@ -444,10 +466,21 @@ public class CruceHorarioService {
         }
         String estCod = estudianteCodigo.trim().toUpperCase();
         String cursoNorm = curso.trim();
-        boolean yaMatriculado = matriculaRepository.findByEstudianteCodigo(estCod).stream()
+        List<Matricula> actuales = matriculaRepository.findByEstudianteCodigo(estCod);
+        boolean yaMatriculado = actuales.stream()
                 .anyMatch(m -> cursoNorm.equalsIgnoreCase(m.getCurso()));
         if (yaMatriculado) {
             throw new ReglaNegocioException("El estudiante " + estCod + " ya está matriculado en " + cursoNorm + ".");
+        }
+        long cursosDistintos = actuales.stream()
+                .map(Matricula::getCurso)
+                .filter(c -> c != null && !c.isBlank())
+                .map(c -> c.trim().toUpperCase())
+                .distinct()
+                .count();
+        if (cursosDistintos >= MAX_CURSOS_POR_ESTUDIANTE) {
+            throw new ReglaNegocioException("El estudiante " + estCod + " alcanzó el máximo permitido de "
+                    + MAX_CURSOS_POR_ESTUDIANTE + " cursos matriculados.");
         }
         return matriculaRepository.save(new Matricula(estCod, cursoNorm));
     }

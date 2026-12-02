@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 @Service
 public class DisponibilidadService {
 
-    private static final LocalDate INICIO_CICLO_UTP = LocalDate.of(2026, 8, 24);
+    private static final LocalDate INICIO_CICLO_UTP = LocalDate.of(2026, 8, 10);
     private static final LocalTime HORA_FIN_DOMINGO = LocalTime.of(14, 0);
 
     public record AulaDisponibleDTO(String clase, Integer aforo, String sede, boolean esAulaVirtual) {}
@@ -105,7 +105,8 @@ public class DisponibilidadService {
                     int aforo = row[1] == null ? 0 : ((Number) row[1]).intValue();
                     return new AulaDisponibleDTO(clase, aforo, sedeAulaResolver.resolverSede(clase), sedeAulaResolver.esAulaVirtual(clase));
                 })
-                .filter(a -> !a.clase().isBlank() && !a.esAulaVirtual())
+                .filter(a -> !a.clase().isBlank() && !a.esAulaVirtual()
+                        && !"A0000".equals(a.clase()) && !a.clase().endsWith("0000"))
                 .filter(a -> !ocupadas.contains(a.clase()))
                 .filter(a -> a.aforo() >= minInscritos)
                 .filter(a -> {
@@ -183,11 +184,18 @@ public class DisponibilidadService {
     }
 
     public List<CruceHorarioService.OpcionRecuperacion> recomendarOpcionesRecuperacion(String docenteCodigo, String curso) {
+        return recomendarOpcionesRecuperacion(docenteCodigo, curso, null, null);
+    }
+
+    public List<CruceHorarioService.OpcionRecuperacion> recomendarOpcionesRecuperacion(
+            String docenteCodigo, String curso, String codCurso, String seccion) {
         if (docenteCodigo == null || docenteCodigo.isBlank() || curso == null || curso.isBlank()) {
             return List.of();
         }
         String doc = docenteCodigo.trim().toUpperCase();
         String cur = curso.trim();
+        String cod = codCurso == null ? "" : codCurso.trim();
+        String sec = seccion == null ? "" : seccion.trim();
 
         LocalDate hoy = LocalDate.now();
         LocalDate inicioRango = hoy;
@@ -200,16 +208,29 @@ public class DisponibilidadService {
         List<Reprogramacion> reprogsSemana = reprogramacionRepository != null
                 ? reprogramacionRepository.findByFechaBetween(inicioRango, finRango) : List.of();
 
-        // Precargar matrículas de estudiantes UNA SOLA VEZ (elimina miles de consultas SQL en el bucle de 63 franjas)
-        List<Matricula> inscritos = matriculaRepository != null ? matriculaRepository.findByCurso(cur) : List.of();
+        // Precargar matrículas de estudiantes UNA SOLA VEZ usando la MISMA consulta por codCurso+seccion que el modal
+        List<Matricula> inscritos = List.of();
+        if (matriculaRepository != null && !cod.isBlank() && !sec.isBlank()) {
+            inscritos = matriculaRepository
+                    .findByCodCursoIgnoreCaseAndSeccionIgnoreCaseOrderByEstudianteNombreCompletoAsc(cod, sec);
+        }
+        if ((inscritos == null || inscritos.isEmpty()) && matriculaRepository != null) {
+            inscritos = matriculaRepository.findByCurso(cur);
+        }
         Set<String> estudiantesUnicos = extraerEstudiantesUnicos(inscritos);
         Map<String, List<Matricula>> matsPorEstudiante = cargarMatriculasPorEstudiantes(estudiantesUnicos);
 
-        List<String> salonesBase = List.of(
-                "A101", "AS101", "A205", "B108", "BS102", "B204",
-                "C302", "CS101", "D105", "DS201", "E201", "F305",
-                "G102", "H203", "HS101", "HS201", "I301", "IS202"
-        );
+        List<String> salonesBase = horarioPresencialRepository != null
+                ? horarioPresencialRepository.listarAulasConAforo().stream()
+                        .map(row -> row[0] == null ? "" : String.valueOf(row[0]).trim().toUpperCase())
+                        .filter(a -> !a.isBlank() && !sedeAulaResolver.esAulaVirtual(a)
+                                && !"A0000".equals(a) && !a.endsWith("0000"))
+                        .limit(30)
+                        .toList()
+                : List.of();
+        if (salonesBase.isEmpty()) {
+            salonesBase = List.of("A0101", "A0102", "A0107", "A0110", "A0209", "A0217");
+        }
         LocalTime[][] franjas = new LocalTime[][]{
                 {LocalTime.of(7, 0), LocalTime.of(8, 30)},
                 {LocalTime.of(8, 45), LocalTime.of(10, 15)},
@@ -263,13 +284,13 @@ public class DisponibilidadService {
                 String aulaLibre = salonesBase.stream()
                         .filter(aula -> salonLibre(aula, fecha, hi, hf, horariosDia, reprogsDelDia))
                         .findFirst()
-                        .orElse("A101");
+                        .orElse(salonesBase.get(0));
 
                 CruceHorarioService.DisponibilidadPresencial disp = usarFallbackPorCurso
                         ? calcularDisponibilidadPorCursos(estudiantesUnicos, matsPorEstudiante, candidata)
                         : evaluarDisponibilidadEnMemoria(
                                 estudiantesUnicos, matsPorEstudiante, horariosDia, reprogsDelDia,
-                                null, cur, fecha, hi, hf);
+                                cod.isBlank() ? null : cod, cur, fecha, hi, hf);
                 double porcentaje = disp.porcentajeAsistencia();
                 boolean recomendada = !docenteOcupado && porcentaje > 50.0;
 

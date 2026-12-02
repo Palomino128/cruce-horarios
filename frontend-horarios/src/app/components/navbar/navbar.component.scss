@@ -1,10 +1,10 @@
 $red: #C8102E;
-$red-hover: #A50D26;
-$red-soft: #FFF5F6;
-$black: #111111;
+$red-hover: #9E0B22;
+$red-soft: #FFF1F2;
+$black: #111827;
 $secondary: #4B5563;
 $border: #E5E7EB;
-$subtle: #F3F4F6;
+$subtle: #F1F5F9;
 $white: #FFFFFF;
 
 .institucional-header {
@@ -19,7 +19,7 @@ $white: #FFFFFF;
 
 .top-strip {
   height: 4px;
-  background: $red;
+  background: linear-gradient(90deg, $red 0%, $red-hover 65%, $black 100%);
 }
 
 .header-top {
@@ -100,6 +100,154 @@ $white: #FFFFFF;
   gap: 0.75rem;
   flex-wrap: wrap;
 
+  .notif-wrap {
+    position: relative;
+  }
+
+  .btn-notif {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #D1D5DB;
+    background: $white;
+    font-size: 1.05rem;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+
+    &:hover {
+      background: $red-soft;
+      border-color: $red;
+      transform: translateY(-1px);
+    }
+
+    &.has-unread {
+      border-color: $red;
+      background: $red-soft;
+    }
+
+    .notif-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 19px;
+      height: 19px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: $red;
+      color: $white;
+      font-size: 0.68rem;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 6px rgba(200, 16, 46, 0.35);
+    }
+  }
+
+  .notif-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 370px;
+    max-width: 92vw;
+    background: $white;
+    border: 1px solid $border;
+    border-top: 3px solid $red;
+    border-radius: 12px;
+    box-shadow: 0 14px 34px rgba(17, 24, 39, 0.16);
+    z-index: 300;
+    overflow: hidden;
+  }
+
+  .notif-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    background: #F8FAFC;
+    border-bottom: 1px solid $border;
+    font-size: 0.82rem;
+    color: $black;
+
+    .notif-mark-all {
+      border: none;
+      background: transparent;
+      color: $red;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .notif-list {
+    max-height: 360px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .notif-item {
+    width: 100%;
+    text-align: left;
+    padding: 0.75rem 1rem;
+    border: none;
+    border-bottom: 1px solid $border;
+    border-left: 4px solid transparent;
+    background: $white;
+    cursor: pointer;
+    transition: background-color 160ms ease;
+
+    &:hover {
+      background: #F8FAFC;
+    }
+
+    &.unread {
+      background: #FFFBFB;
+    }
+
+    &.tipo-sol { border-left-color: #D97706; }
+    &.tipo-ok { border-left-color: #059669; }
+    &.tipo-err { border-left-color: $red; }
+
+    .notif-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.25rem;
+
+      strong {
+        font-size: 0.8rem;
+        color: $black;
+      }
+
+      small {
+        font-size: 0.7rem;
+        color: $secondary;
+        white-space: nowrap;
+      }
+    }
+
+    p {
+      font-size: 0.78rem;
+      color: $secondary;
+      line-height: 1.4;
+    }
+  }
+
+  .notif-empty {
+    padding: 1.4rem;
+    text-align: center;
+    font-size: 0.82rem;
+    color: $secondary;
+  }
+
   .user-info {
     display: flex;
     flex-direction: column;
@@ -141,14 +289,14 @@ $white: #FFFFFF;
   .btn-logout {
     padding: 0.42rem 0.9rem;
     border-radius: 8px;
-    border: 1px solid $black;
+    border: 1px solid #D1D5DB;
     background: $white;
     color: $black;
     font-size: 0.78rem;
     font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
 
     &:hover {
       background: $red;
@@ -231,6 +379,54 @@ $white: #FFFFFF;
   background: #F9FAFB;
   border-top: 1px solid $border;
   color: $secondary;
+}
+
+.live-notif-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 400;
+  max-width: 390px;
+  background: $white;
+  border: 1px solid $border;
+  border-left: 5px solid $red;
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  box-shadow: 0 12px 30px rgba(17, 24, 39, 0.18);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+
+  &.tipo-sol { border-left-color: #D97706; }
+  &.tipo-ok { border-left-color: #059669; }
+  &.tipo-err { border-left-color: $red; }
+
+  .lnt-body {
+    cursor: pointer;
+    flex: 1;
+
+    strong {
+      display: block;
+      font-size: 0.85rem;
+      color: $black;
+      margin-bottom: 0.2rem;
+    }
+
+    p {
+      font-size: 0.8rem;
+      color: $secondary;
+      line-height: 1.4;
+    }
+  }
+
+  .lnt-close {
+    border: none;
+    background: transparent;
+    color: $secondary;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
 }
 
 .breadcrumb-inner {

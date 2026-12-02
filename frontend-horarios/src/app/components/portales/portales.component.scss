@@ -1,10 +1,10 @@
 $red: #C8102E;
-$red-hover: #A50D26;
-$red-soft: #FFF5F6;
-$black: #111111;
+$red-hover: #9E0B22;
+$red-soft: #FFF1F2;
+$black: #111827;
 $secondary: #4B5563;
 $border: #E5E7EB;
-$subtle: #F3F4F6;
+$subtle: #F1F5F9;
 $white: #FFFFFF;
 
 .hub-page {
@@ -89,17 +89,17 @@ $white: #FFFFFF;
 .hub-card {
   padding: 1.45rem;
   cursor: pointer;
-  border: 2px solid $border;
+  border: 1.5px solid $border;
   background: $white;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 
   &:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     border-color: $red;
-    box-shadow: 0 10px 24px rgba(17, 17, 17, 0.08);
+    box-shadow: 0 8px 22px rgba(17, 24, 39, 0.08);
   }
 
   &.selected {

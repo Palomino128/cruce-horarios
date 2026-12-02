@@ -45,8 +45,10 @@ class DisponibilidadServiceTest {
 
     @Test
     void debeCalcularSemanaAcademicaDentroDeRango1A18() {
-        assertEquals(1, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 8, 24)));
-        assertEquals(2, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 8, 31)));
+        assertEquals(1, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 8, 10)));
+        assertEquals(2, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 8, 17)));
+        assertEquals(17, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 12, 2)));
+        assertEquals(18, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 12, 7)));
         assertEquals(1, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2026, 1, 1)));
         assertEquals(18, disponibilidadService.calcularSemanaAcademica(LocalDate.of(2027, 3, 1)));
     }

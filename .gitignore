@@ -34,6 +34,7 @@ __pycache__/
 *.tmp
 *.docx
 ~$*.docx
+~$*.pptx
 # ETL Excel source files
 migracion_horarios/*.xlsx
 

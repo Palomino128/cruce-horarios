@@ -18,10 +18,13 @@
       <span class="cs-lbl">HORAS REGULARES / SEM</span>
       <strong>{{ rc.horasRegularesSemana }} hrs / semana</strong>
     </div>
-    <div class="carga-strip-item cs-recup">
-      <span class="cs-lbl">HORAS DE RECUPERACIÓN</span>
+    <button type="button" class="carga-strip-item cs-recup cs-clickable"
+      (click)="modalDetalleRecupAbierto = !modalDetalleRecupAbierto"
+      title="Clic para ver el detalle de cursos, semanas, fechas y horas recuperadas">
+      <span class="cs-lbl">HORAS DE RECUPERACIÓN · Ver detalle ▾</span>
       <strong>{{ rc.horasRecuperacion }} hrs</strong>
-    </div>
+      <small>{{ reprogramacionesActivasDocente.length }} clase(s) registrada(s)</small>
+    </button>
     <div class="carga-strip-item cs-total">
       <span class="cs-lbl">CARGA TOTAL ({{ rc.cargaTotal }} / {{ rc.horasMaximas }} hrs)</span>
       <div class="cs-bar">
@@ -48,20 +51,6 @@
   <div class="layout">
     <!-- Columna izquierda -->
     <aside class="col-left">
-      <article class="card rules-card">
-        <header class="card-head">
-          <div>
-            <h3>Reglas de Recuperación</h3>
-            <span class="card-sub">Directiva Académica UTP</span>
-          </div>
-        </header>
-        <ol>
-          @for (r of reglas; track $index) {
-          <li>{{ r }}</li>
-          }
-        </ol>
-      </article>
-
       <article class="card day-card">
         <header class="card-head head-sky">
           <h3>CARGA DEL DÍA</h3>
@@ -208,9 +197,9 @@
                     {{ tipoSalonDeHorario(sel) === 'PRACTICA' ? 'CLASE PRÁCTICA' : 'CLASE TEÓRICA' }}
                   </span>
                   @if (esSesionVirtual) {
-                    <span class="badge badge-virtual">🖥 Clase Virtual (Aula AV)</span>
+                    <span class="badge badge-virtual">🖥 Aula Virtual</span>
                   } @else {
-                    <span class="badge badge-fisica">Clase Presencial (Aula Física)</span>
+                    <span class="badge badge-fisica">Aula Física</span>
                   }
                   <span class="badge badge-info">{{ etiquetaModalidadTexto(sel.modalidad) }}</span>
                 </div>
@@ -242,7 +231,21 @@
             ← Anterior
           </button>
           <span class="week-range-label">Semana {{ rangoSemanaTabla }}</span>
-          <button type="button" class="tab-btn" (click)="cambiarSemanaTabla(1)">
+          <input
+            type="date"
+            class="week-date-picker"
+            aria-label="Ir a fecha desde hoy hasta fin de ciclo"
+            title="Elegir fecha desde hoy hasta Semana 18 (13/12/2026)"
+            [min]="fechaMinimaHoy"
+            [max]="fechaMaximaCiclo"
+            [(ngModel)]="fechaCalendarioTabla"
+            (ngModelChange)="onFechaCalendarioTablaChange()" />
+          @if (puedeRetrocederSemanaTabla) {
+          <button type="button" class="tab-btn" (click)="irASemanaDeFecha(fechaMinimaHoy)">
+            Hoy
+          </button>
+          }
+          <button type="button" class="tab-btn" [disabled]="!puedeAvanzarSemanaTabla" (click)="cambiarSemanaTabla(1)">
             Siguiente →
           </button>
         </div>
@@ -287,15 +290,42 @@
     </div>
     }
 
+    @if (feriadosEnSemanaTabla.length) {
+    <div class="holiday-banner">
+      <div class="holiday-banner-copy">
+        <strong>🗓 Feriado(s) del Perú / Arequipa en esta semana:</strong>
+        <span>
+          @for (item of feriadosEnSemanaTabla; track item.feriado.fechaIso; let last = $last) {
+            <b>{{ item.dia }} {{ item.fechaCorta }}</b> ({{ item.feriado.nombre }} — {{ item.feriado.ambito }}){{ last ? '.' : ', ' }}
+          }
+          Se recomienda programar la recuperación en días hábiles, aunque también puedes elegir cualquier otro día disponible.
+        </span>
+      </div>
+    </div>
+    } @else if (proximoFeriadoDesdeHoy; as proxFer) {
+    <div class="holiday-banner holiday-upcoming">
+      <div class="holiday-banner-copy">
+        <strong>🗓 Próximo feriado ({{ proxFer.ambito }}):</strong>
+        <span>{{ fechaEs(proxFer.fechaIso) }} — <b>{{ proxFer.nombre }}</b>. Puedes adelantar o programar la recuperación en cualquier día hábil disponible.</span>
+      </div>
+      <button type="button" class="tab-btn" (click)="irASemanaDeFecha(proxFer.fechaIso)">
+        Ver semana del feriado
+      </button>
+    </div>
+    }
+
     <div class="matrix-wrap">
       <table class="salones-table">
         <thead>
           <tr>
             <th>FRANJA HORARIA</th>
             @for (d of diasSemana; track d.clave) {
-            <th [class.hoy]="d.clave === diaSeleccionado">
+            <th [class.hoy]="d.clave === diaSeleccionado" [class.es-feriado]="!!feriadoDeDiaEnTabla(d.clave)">
               {{ d.nombre.toUpperCase() }}
-              <span style="display:block;font-size:0.72rem;font-weight:600;opacity:0.85;">{{ fechaCortaDeDiaEnTabla(d.clave) }}</span>
+              <span style="display:block;font-size:0.72rem;font-weight:600;opacity:0.9;">{{ fechaCortaDeDiaEnTabla(d.clave) }}</span>
+              @if (feriadoDeDiaEnTabla(d.clave); as fer) {
+              <span class="th-holiday-tag" title="{{ fer.nombre }} ({{ fer.ambito }})">🗓 {{ fer.nombre }}</span>
+              }
             </th>
             }
           </tr>
@@ -379,6 +409,23 @@
           }
         </tbody>
       </table>
+    </div>
+
+    <div class="pagination-bar">
+      <span>Mostrando semana <strong>{{ rangoSemanaTabla }}</strong> (desde hoy en adelante)</span>
+      <div class="pagination-controls">
+        <button type="button" class="tab-btn" [disabled]="!puedeRetrocederSemanaTabla" (click)="cambiarSemanaTabla(-1)">
+          ← Semana anterior
+        </button>
+        @if (puedeRetrocederSemanaTabla) {
+        <button type="button" class="tab-btn" (click)="irASemanaDeFecha(fechaMinimaHoy)">
+          Hoy
+        </button>
+        }
+        <button type="button" class="tab-btn" [disabled]="!puedeAvanzarSemanaTabla" (click)="cambiarSemanaTabla(1)">
+          Semana siguiente →
+        </button>
+      </div>
     </div>
   </article>
   }
@@ -474,6 +521,15 @@
               } @else if (asis.totalEstudiantes > 0) {
                 <small class="qa-ok">✔ El 100% de los alumnos matriculados puede asistir sin cruces.</small>
               }
+            </div>
+          }
+
+          @if (feriadoModal; as fMod) {
+            <div class="toast-banner toast-warning" role="status">
+              <div>
+                <strong>🗓 Feriado detectado ({{ fMod.ambito }}): {{ fMod.nombre }}</strong>
+                La fecha {{ fechaEs(fMod.fechaIso) }} corresponde a feriado. Se recomienda elegir otro día hábil para la recuperación, aunque puedes confirmar aquí si lo necesitas.
+              </div>
             </div>
           }
 
@@ -580,6 +636,89 @@
         }
       </div>
     </div>
+  </div>
+  }
+
+  <!-- Panel lateral deslizable (Drawer) de Clases de Recuperación / Reprogramaciones -->
+  @if (modalDetalleRecupAbierto) {
+  <div class="recup-drawer-backdrop" (click)="modalDetalleRecupAbierto = false">
+    <aside class="recup-drawer" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+      aria-label="Clases de Recuperación y Reprogramaciones">
+      <header class="rd-header">
+        <div>
+          <span class="rd-kicker">HISTORIAL Y ESTADO DE RECUPERACIONES · UTP</span>
+          <h3>Clases de Recuperación / Reprogramaciones</h3>
+        </div>
+        <button type="button" class="rd-close" (click)="modalDetalleRecupAbierto = false" aria-label="Cerrar">✕</button>
+      </header>
+
+      <div class="rd-summary">
+        <div class="rd-stat">
+          <small>Total hrs</small>
+          <strong>{{ resumenCargaDocente?.horasRecuperacion ?? 0 }} hrs</strong>
+        </div>
+        <div class="rd-stat st-pend">
+          <small>Pendientes</small>
+          <strong>{{ conteoRecupPendientes }}</strong>
+        </div>
+        <div class="rd-stat st-ok">
+          <small>Aceptadas</small>
+          <strong>{{ conteoRecupAceptadas }}</strong>
+        </div>
+      </div>
+
+      <div class="rd-tabs">
+        <button type="button" class="rd-tab" [class.active]="filtroDrawerRecup === 'TODAS'" (click)="filtroDrawerRecup = 'TODAS'">
+          Todas ({{ reprogramacionesDocenteTodas.length }})
+        </button>
+        <button type="button" class="rd-tab" [class.active]="filtroDrawerRecup === 'PENDIENTE'" (click)="filtroDrawerRecup = 'PENDIENTE'">
+          ⏳ Pendientes ({{ conteoRecupPendientes }})
+        </button>
+        <button type="button" class="rd-tab" [class.active]="filtroDrawerRecup === 'ACEPTADO'" (click)="filtroDrawerRecup = 'ACEPTADO'">
+          ✔ Aceptadas ({{ conteoRecupAceptadas }})
+        </button>
+        @if (conteoRecupRechazadas > 0) {
+        <button type="button" class="rd-tab" [class.active]="filtroDrawerRecup === 'RECHAZADO'" (click)="filtroDrawerRecup = 'RECHAZADO'">
+          ✕ Rechazadas ({{ conteoRecupRechazadas }})
+        </button>
+        }
+      </div>
+
+      <div class="rd-body">
+        @if (reprogramacionesDrawerDocente.length) {
+          @for (r of reprogramacionesDrawerDocente; track r.id || $index) {
+          <article class="rd-card" [class.is-ok]="r.estado === 'CONFIRMADO'" [class.is-err]="r.estado === 'RECHAZADO'">
+            <div class="rd-card-top">
+              <span class="badge badge-info">Semana {{ r.semanaAcademica || calcularSemanaAcademicaDeFecha(r.fecha) }}</span>
+              <span class="badge"
+                [class.badge-success]="r.estado === 'CONFIRMADO'"
+                [class.badge-danger]="r.estado === 'RECHAZADO'"
+                [class.badge-warning]="r.estado !== 'CONFIRMADO' && r.estado !== 'RECHAZADO'">
+                {{ r.estado === 'CONFIRMADO' ? '✔ Aceptado' : (r.estado === 'RECHAZADO' ? '✕ Rechazado' : '⏳ Pendiente') }}
+              </span>
+            </div>
+            <div class="rd-course">
+              {{ r.codCurso ? r.codCurso + ' — ' : '' }}{{ r.curso }}{{ r.seccion ? ' (Sec. ' + r.seccion + ')' : '' }}
+            </div>
+            <div class="rd-meta-grid">
+              <div><strong>Fecha:</strong> {{ fechaEs(r.fecha) }}</div>
+              <div><strong>Horario:</strong> {{ hora(r.horaInicio) }} – {{ hora(r.horaFin) }}</div>
+              <div><strong>Horas:</strong> {{ horasDeReprogramacion(r) }} hrs acad.</div>
+              <div><strong>Salón:</strong> {{ r.aula || 'Por asignar' }}</div>
+            </div>
+            @if (r.motivo) {
+              <div class="rd-motivo"><strong>Motivo:</strong> {{ r.motivo }}</div>
+            }
+            @if (r.estado === 'RECHAZADO' && r.observacionCoordinador) {
+              <div class="rd-rechazo-obs"><strong>Motivo del rechazo:</strong> {{ r.observacionCoordinador }}</div>
+            }
+          </article>
+          }
+        } @else {
+          <div class="rd-empty">No hay clases de recuperación en esta categoría.</div>
+        }
+      </div>
+    </aside>
   </div>
   }
 </section>

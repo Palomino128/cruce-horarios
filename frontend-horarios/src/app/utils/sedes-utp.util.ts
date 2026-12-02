@@ -45,9 +45,8 @@ export const SEDES_UTP: InfoSede[] = [
 ];
 
 export const SALONES_PRINCIPALES_UTP: string[] = [
-  'A101', 'AS101', 'A205', 'B108', 'BS102', 'B204',
-  'C302', 'CS101', 'D105', 'DS201', 'E201', 'F305',
-  'G102', 'H203', 'HS101', 'HS201', 'I301', 'IS202', 'J0406', 'JS104'
+  'A0101', 'A0102', 'A0107', 'A0110', 'A0209', 'A0217',
+  'I0303', 'I0304', 'IS103', 'IS208', 'J0202', 'J0406'
 ];
 
 export const REGEX_AULA_UTP = /^([AB](S1\d{2}|[1-9]\d{2})|[C-G](S[12]\d{2}|[1-9]\d{2})|[H-J](S[12]\d{2}|[1-9]\d{2}))$/i;
@@ -139,6 +138,20 @@ export function obtenerInfoAula(aula?: string | null): InfoAula {
     };
   }
 
+  if (clean.startsWith('AQP')) {
+    return {
+      codigo: clean,
+      pabellon: 'AQP',
+      sede: 'Sede Arequipa',
+      claveSede: 'TACNA_ARICA',
+      pisoEtiqueta: 'Campus Arequipa',
+      pisoOrden: 0,
+      esSubterranea: false,
+      esVirtual: false,
+      valida: true
+    };
+  }
+
   const pab = clean[0];
   let sede = 'Sede Parra 2';
   let claveSede: Exclude<ClaveSede, 'TODAS'> = 'PARRA_2';
@@ -159,9 +172,12 @@ export function obtenerInfoAula(aula?: string | null): InfoAula {
   let pisoOrden = 0;
 
   if (esSub) {
-    const pisoNum = clean.length >= 5 && clean[2] === '0' && /\d/.test(clean[3])
+    let pisoNum = clean.length >= 5 && clean[2] === '0' && /\d/.test(clean[3])
       ? Number(clean[3])
       : Number(clean[2]);
+    if (pisoNum <= 0) {
+      pisoNum = 1;
+    }
     pisoEtiqueta = `Sótano -${pisoNum}`;
     pisoOrden = -pisoNum;
   } else if (clean.length >= 5 && clean[1] === '0' && /[1-9]/.test(clean[2])) {

@@ -1,10 +1,10 @@
 $red: #C8102E;
-$red-hover: #A50D26;
-$red-soft: #FFF5F6;
-$black: #111111;
+$red-hover: #9E0B22;
+$red-soft: #FFF1F2;
+$black: #111827;
 $secondary: #4B5563;
 $border: #E5E7EB;
-$subtle: #F3F4F6;
+$subtle: #F1F5F9;
 $white: #FFFFFF;
 
 .base-presencial {
@@ -270,13 +270,14 @@ table {
   font-size: 0.81rem;
 
   thead th {
-    background: $subtle;
-    color: $black;
+    background: #1F2937;
+    color: $white;
     font-size: 0.72rem;
     font-weight: 800;
+    letter-spacing: 0.04em;
     text-align: left;
-    padding: 0.68rem 0.75rem;
-    border-bottom: 1px solid $border;
+    padding: 0.75rem 0.75rem;
+    border-bottom: 2px solid $red;
     white-space: nowrap;
   }
 
